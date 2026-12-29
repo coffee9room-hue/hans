@@ -3,7 +3,7 @@
 스마트폰 화면을 로봇 얼굴로 쓰는 **무구동(움직이는 부품 없음) 미니 로봇**의 웹 샘플입니다.
 별도 설치 없이 브라우저에서 `index.html` 하나로 동작합니다.
 
-- **바로 열기 (GitHub Pages):** https://coffee9room-hue.github.io/lucid-mini-robot/
+- **바로 열기 (GitHub Pages):** https://coffee9room-hue.github.io/hans/
 - **파일:** `index.html` (외부 라이브러리·인터넷 연결 없이 단독 실행)
 
 ## 테스트 항목
