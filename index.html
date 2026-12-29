@@ -494,8 +494,8 @@
         <div class="note" id="keyNote"></div>
         <div class="row" style="margin-top:10px">
           <select id="geminiModel" class="sel" aria-label="Gemini 모델">
-            <option value="gemini-2.5-flash">gemini-2.5-flash (기본 · 빠름)</option>
-            <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (기본 · 빠름)</option>
+            <option value="gemini-2.5-flash">gemini-2.5-flash (기존 키용)</option>
           </select>
         </div>
         <div class="sec-sub">매장/점원 역할 프롬프트 (시스템 프롬프트)</div>
@@ -623,7 +623,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   var DEFAULTS = {
     geminiKey: '',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     systemPrompt: DEFAULT_PROMPT,
     qrUrl: '',
     cardMenu: '🎩 공연 — 마술쇼 · 어린이 뮤지컬 · 어린이 컨셉 연극\n🛠 제작 — 마술도구 · 무대소품\n🪧 간판 · 인테리어 디자인 · 시공\n🖨 3D프린팅 소품 · 인쇄물 · 포스터 · 티켓\n🎬 공연 촬영 · 영상 편집\n※ 세부 품목은 [설정에서 수정 가능]',
@@ -672,7 +672,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var s = readStore();
     if(s && typeof s === 'object'){
       if(typeof s.geminiKey === 'string') d.geminiKey = s.geminiKey;
-      if(s.model === 'gemini-2.5-flash' || s.model === 'gemini-2.0-flash') d.model = s.model;
+      if(s.model === 'gemini-3.5-flash-lite' || s.model === 'gemini-2.5-flash') d.model = s.model;
       if(typeof s.systemPrompt === 'string') d.systemPrompt = s.systemPrompt;
       if(typeof s.qrUrl === 'string') d.qrUrl = s.qrUrl;
       if(typeof s.cardMenu === 'string') d.cardMenu = s.cardMenu;
@@ -2085,7 +2085,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     aiNote.textContent = '저장된 키를 삭제했어요. 이제 내장 FAQ로 답합니다.';
   });
   geminiModelSel.addEventListener('change', function(){
-    settings.model = geminiModelSel.value === 'gemini-2.0-flash' ? 'gemini-2.0-flash' : 'gemini-2.5-flash';
+    settings.model = geminiModelSel.value === 'gemini-2.5-flash' ? 'gemini-2.5-flash' : 'gemini-3.5-flash-lite';
     persist();
     updateKeyUI();
   });
@@ -2105,7 +2105,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       aiNote.textContent = '❌ API 키를 먼저 입력하고 [키 저장]을 눌러 주세요.';
       return;
     }
-    var model = geminiModelSel.value === 'gemini-2.0-flash' ? 'gemini-2.0-flash' : 'gemini-2.5-flash';
+    var model = geminiModelSel.value === 'gemini-2.5-flash' ? 'gemini-2.5-flash' : 'gemini-3.5-flash-lite';
     var prompt = sysPromptEl.value.trim() || DEFAULT_PROMPT;
     btnTestAI.disabled = true;
     aiNote.textContent = '⏳ 연결 테스트 중… (' + model + ')';
