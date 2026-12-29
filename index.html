@@ -137,6 +137,23 @@
   }
   #btnSettings:active,#app.panel-open #btnSettings{opacity:1;background:rgba(30,40,48,.92)}
 
+  /* ---------- 상시 듣기 배지 ---------- */
+  #alwaysBadge{
+    position:absolute;top:max(10px,env(safe-area-inset-top));right:96px;z-index:39;
+    padding:6px 11px;border-radius:999px;
+    border:1px solid rgba(74,222,128,.55);background:rgba(10,28,20,.72);
+    color:#86efac;font-size:12px;font-weight:700;letter-spacing:.02em;line-height:1.2;
+    display:none;align-items:center;gap:5px;pointer-events:none;
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  }
+  #alwaysBadge.show{display:flex}
+  #alwaysBadge .dot{
+    width:7px;height:7px;border-radius:50%;background:#4ade80;
+    box-shadow:0 0 6px rgba(74,222,128,.9);
+    animation:alwaysPulse 1.6s ease-in-out infinite;
+  }
+  @keyframes alwaysPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
+
   /* ---------- 패널 ---------- */
   #scrim{
     position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:25;
@@ -283,6 +300,9 @@
   <!-- 설정 버튼 -->
   <button id="btnSettings" type="button" aria-expanded="false" aria-controls="panel">⚙ 설정</button>
 
+  <!-- 상시 듣기 배지 (켜짐일 때만 표시) -->
+  <div id="alwaysBadge" aria-label="상시 듣기 켜짐"><span class="dot"></span>상시</div>
+
   <!-- 패널 배경 -->
   <div id="scrim"></div>
 
@@ -332,7 +352,9 @@
         <div class="sec-title">음성 입력 (STT · 브라우저 지원 시)</div>
         <div class="row">
           <button id="btnStt" class="btn" type="button">🎤 음성 듣기</button>
+          <button id="btnAlways" class="btn" type="button" aria-pressed="false">🔁 상시 듣기(자동 재시작)</button>
         </div>
+        <div class="note" id="alwaysNote" hidden>말 끝나면 자동으로 다시 듣습니다. (크롬 특성상 짧은 알림음이 날 수 있음)</div>
         <div class="note" id="sttNote"></div>
       </div>
 
@@ -375,6 +397,9 @@
   var ttsNote = document.getElementById('ttsNote');
   var btnStt = document.getElementById('btnStt');
   var sttNote = document.getElementById('sttNote');
+  var btnAlways = document.getElementById('btnAlways');
+  var alwaysNote = document.getElementById('alwaysNote');
+  var alwaysBadge = document.getElementById('alwaysBadge');
   var btnWake = document.getElementById('btnWake');
   var btnFull = document.getElementById('btnFull');
   var wakeNote = document.getElementById('wakeNote');
@@ -414,6 +439,7 @@
   var greetIndex = 0;
   var speaking = false;
   var speechGen = 0;
+  var ttsQueued = false;
 
   var autoTimer = null;
   var blinkTimer = null;
@@ -588,22 +614,30 @@
   function cancelSpeech(){
     speechGen++;
     clearTimeout(pendingSpeakTimer);
+    pendingSpeakTimer = null;
     clearTimeout(speechSafetyTimer);
     speaking = false;
+    ttsQueued = false;
     if('speechSynthesis' in window){
       try{ speechSynthesis.cancel(); }catch(e){}
     }
     hideCaption();
+    /* 상시 듣기 중 대답이 취소되면 잠시 뒤 다시 듣는다 (듣고 있는 중이면 건드리지 않음) */
+    if(alwaysOn && !listening) scheduleAlwaysRestart(600);
   }
 
   function speak(text, onEnd){
     text = (text || '').trim();
     if(!text) return;
+    ttsQueued = false;
+    /* 에코 방지: 로봇이 말하기 직전에 마이크를 끊는다 */
+    pauseAlwaysForTts();
 
     if(!('speechSynthesis' in window)){
       setState('happy', 2600);
       showCaption(text);
       hideCaptionSoon(2600);
+      if(alwaysOn) scheduleAlwaysRestart(3200);
       return;
     }
 
@@ -634,6 +668,11 @@
       hideCaptionSoon(1000);
       if(typeof onEnd === 'function') onEnd();
       if(currentState === 'speaking') setState('idle');
+      /* 대답이 끝나면(또는 안전 타이머 만료) 약 600ms 뒤 다시 듣는다 */
+      if(alwaysOn){
+        sttNote.textContent = '대답 끝 — 다시 듣기 준비 중… (상시 듣기)';
+        scheduleAlwaysRestart(600);
+      }
     };
 
     u.onend = finish;
@@ -662,6 +701,7 @@
     if(!text) return;
     speechGen++;
     clearTimeout(pendingSpeakTimer);
+    pendingSpeakTimer = null;
     clearTimeout(speechSafetyTimer);
     speaking = false;
     if('speechSynthesis' in window){
@@ -669,7 +709,13 @@
     }
     hideCaption();
     setState('happy');
-    pendingSpeakTimer = setTimeout(function(){ speak(text); }, 420);
+    ttsQueued = true;
+    /* 대답을 준비하는 동안에도 마이크를 끊어 둔다 */
+    pauseAlwaysForTts();
+    pendingSpeakTimer = setTimeout(function(){
+      pendingSpeakTimer = null;
+      speak(text);
+    }, 420);
   }
 
   /* ====================== 모드 그리기 ====================== */
@@ -717,14 +763,7 @@
   stateChips.forEach(function(c){
     c.addEventListener('click', function(){
       var st = c.dataset.state;
-      speechGen++;
-      clearTimeout(pendingSpeakTimer);
-      clearTimeout(speechSafetyTimer);
-      speaking = false;
-      if('speechSynthesis' in window){
-        try{ speechSynthesis.cancel(); }catch(e){}
-      }
-      hideCaption();
+      cancelSpeech();
       if(st === 'idle'){
         setState('idle');
       } else if(STATE_HOLD[st]){
@@ -788,6 +827,7 @@
     sayWithHappy(TTS_SAMPLE);
   });
   btnStop.addEventListener('click', function(){
+    if(alwaysOn) setAlways(false, 'stop');
     cancelSpeech();
     if(currentState !== 'idle') setState('idle');
   });
@@ -797,6 +837,110 @@
   var recog = null;
   var listening = false;
   var sttFinal = '';
+
+  /* --- 상시 듣기(자동 재시작) 상태 --- */
+  var alwaysOn = false;
+  var alwaysRestartTimer = null;
+  var alwaysErrorCount = 0;
+  var alwaysLastError = '';
+  var alwaysStartedAt = 0;
+  var alwaysSawResult = false;
+  var alwaysHadError = false;
+  var intentionalAbort = false;
+
+  function updateAlwaysUI(){
+    btnAlways.classList.toggle('on', alwaysOn);
+    btnAlways.setAttribute('aria-pressed', alwaysOn ? 'true' : 'false');
+    btnAlways.textContent = alwaysOn ? '🔁 상시 듣기: 켜짐 ✅' : '🔁 상시 듣기(자동 재시작)';
+    alwaysNote.hidden = !alwaysOn;
+    alwaysBadge.classList.toggle('show', alwaysOn);
+  }
+  function clearAlwaysRestart(){
+    if(alwaysRestartTimer){
+      clearTimeout(alwaysRestartTimer);
+      alwaysRestartTimer = null;
+    }
+  }
+  function scheduleAlwaysRestart(delay){
+    if(!alwaysOn) return;
+    if(alwaysRestartTimer) return;
+    alwaysRestartTimer = setTimeout(function(){
+      alwaysRestartTimer = null;
+      if(!alwaysOn) return;
+      if(speaking || ttsQueued) return;
+      if(listening) return;
+      if(document.visibilityState === 'hidden') return;
+      startAlwaysRecognition();
+    }, delay);
+  }
+  function startAlwaysRecognition(){
+    if(!alwaysOn || !recog || listening) return;
+    if(speaking || ttsQueued) return;
+    intentionalAbort = false;
+    try{
+      recog.start();
+    }catch(e){
+      var nm = (e && e.name) || '';
+      if(nm === 'InvalidStateError'){
+        scheduleAlwaysRestart(400);
+        return;
+      }
+      alwaysLastError = nm || 'start-error';
+      alwaysErrorCount++;
+      var startErrN = alwaysErrorCount;
+      if(startErrN >= 3){
+        var detail = (e && e.message) ? e.message : String(e);
+        setAlways(false, 'error');
+        sttNote.textContent = '상시 듣기를 자동으로 껐어요(연속 오류 ' + startErrN + '회). 원인: 음성 인식을 시작하지 못했어요 — ' + detail + '. Chrome을 다시 열거나 마이크 권한을 확인해 주세요.';
+      } else {
+        sttNote.textContent = '음성 인식 시작 실패(' + startErrN + '/3회): ' + ((e && e.message) ? e.message : nm);
+        scheduleAlwaysRestart(700);
+      }
+    }
+  }
+  /* 에코 방지: 로봇이 말하기 직전에 마이크를 끊는다 (자기 목소리 재인식 무한루프 방지) */
+  function pauseAlwaysForTts(){
+    if(!alwaysOn) return;
+    clearAlwaysRestart();
+    if(listening){
+      intentionalAbort = true;
+      try{ recog.abort(); }catch(e){}
+    }
+  }
+  function alwaysErrorText(code){
+    if(code === 'network') return '음성 인식은 인터넷 연결이 필요해요.';
+    if(code === 'audio-capture') return '마이크를 찾지 못했어요. 공기계 마이크 상태를 확인해 주세요.';
+    if(code === 'no-speech') return '소리가 안 들렸어요.';
+    if(code === 'aborted') return '음성 인식이 중단됐어요.';
+    if(code === 'language-not-supported') return '이 브라우저는 한국어(ko-KR) 음성 인식을 지원하지 않아요.';
+    return '음성 인식 오류: ' + code;
+  }
+  function setAlways(on, reason){
+    if(on){
+      cancelSpeech();
+      clearAlwaysRestart();
+      alwaysOn = true;
+      alwaysErrorCount = 0;
+      alwaysLastError = '';
+      intentionalAbort = false;
+      updateAlwaysUI();
+      sttNote.textContent = '상시 듣기 켜짐 — 듣는 중…';
+      if(!listening) startAlwaysRecognition();
+    } else {
+      alwaysOn = false;
+      clearAlwaysRestart();
+      sttFinal = '';
+      if(listening){
+        intentionalAbort = true;
+        try{ recog.abort(); }catch(e){}
+      }
+      alwaysErrorCount = 0;
+      updateAlwaysUI();
+      if(reason === 'user') sttNote.textContent = '상시 듣기 꺼짐.';
+      else if(reason === 'stop') sttNote.textContent = '중단됨 — 상시 듣기도 꺼졌어요.';
+      else if(reason === 'manual') sttNote.textContent = '수동 듣기로 전환 (상시 듣기 꺼짐).';
+    }
+  }
 
   function respondTo(text){
     sttNote.textContent = '인식 결과: ' + text;
@@ -810,7 +954,9 @@
     } else if(/고마|감사/.test(text)){
       reply = '천만에요! 도움이 되어 기뻐요.';
     }
+    ttsQueued = true;
     pendingSpeakTimer = setTimeout(function(){
+      pendingSpeakTimer = null;
       if(currentState === 'listening') setState('happy');
       setTimeout(function(){ speak(reply); }, 300);
     }, 450);
@@ -820,6 +966,8 @@
     if(!SR){
       btnStt.disabled = true;
       btnStt.textContent = '🎤 음성 듣기 (미지원)';
+      btnAlways.disabled = true;
+      btnAlways.textContent = '🔁 상시 듣기(미지원)';
       sttNote.textContent = '이 브라우저는 음성 입력(SpeechRecognition)을 지원하지 않아요. 안드로이드 Chrome을 권장합니다.';
       return;
     }
@@ -832,9 +980,14 @@
     recog.onstart = function(){
       listening = true;
       sttFinal = '';
+      alwaysSawResult = false;
+      alwaysHadError = false;
+      alwaysStartedAt = Date.now();
+      clearAlwaysRestart();
       btnStt.textContent = '⏹ 듣는 중… (눌러서 멈춤)';
       btnStt.classList.add('on');
       cancelSpeech();
+      if(alwaysOn) sttNote.textContent = '상시 듣기 켜짐 — 듣는 중…';
       setState('listening');
       showCaption('듣고 있어요… 말씀해 주세요');
     };
@@ -847,10 +1000,14 @@
         else interim += r[0].transcript;
       }
       if(interim){
+        alwaysSawResult = true;
         showCaption('듣고 있어요… ' + interim);
       }
       if(finalText){
         sttFinal = finalText.trim();
+        alwaysSawResult = true;
+        alwaysErrorCount = 0;
+        alwaysLastError = '';
         showCaption('들었어요: ' + sttFinal);
       }
     };
@@ -859,13 +1016,43 @@
       var code = e && e.error;
       if(code === 'not-allowed' || code === 'service-not-allowed'){
         msg = '마이크 권한이 거부됐어요. Chrome 주소창의 자물쇠(또는 설정) → 마이크 허용을 켜 주세요.';
-      } else if(code === 'no-speech'){
+        if(alwaysOn){
+          setAlways(false, 'permission');
+          sttNote.textContent = '상시 듣기를 껐어요. ' + msg;
+        } else {
+          sttNote.textContent = msg;
+        }
+        return;
+      }
+      if(code === 'aborted') return;   /* 의도적 중단(대답 재생 등)은 오류가 아님 */
+
+      if(alwaysOn){
+        if(code === 'no-speech'){
+          /* 조용한 구간: 브라우저가 스스로 종료한 정상 재시작 사이클(오류 횟수에 넣지 않음) */
+          sttNote.textContent = '조용해서 다시 듣기 준비 중… (상시 듣기 유지)';
+          return;
+        }
+        alwaysLastError = code || 'unknown';
+        alwaysHadError = true;
+        alwaysErrorCount++;
+        var errN = alwaysErrorCount;
+        var cause = alwaysErrorText(alwaysLastError);
+        if(errN >= 3){
+          setAlways(false, 'error');
+          sttNote.textContent = '상시 듣기를 자동으로 껐어요(연속 오류 ' + errN + '회). 원인: ' + cause;
+        } else {
+          sttNote.textContent = cause + ' (' + errN + '/3회 — 다시 시도합니다)';
+        }
+        return;
+      }
+
+      if(code === 'no-speech'){
         msg = '소리가 안 들렸어요. 다시 눌러서 말해 주세요.';
       } else if(code === 'network'){
         msg = '음성 인식은 인터넷 연결이 필요해요.';
       } else if(code === 'audio-capture'){
         msg = '마이크를 찾지 못했어요. 공기계 마이크 상태를 확인해 주세요.';
-      } else if(code !== 'aborted'){
+      } else{
         msg = '음성 인식 오류: ' + code;
       }
       if(msg) sttNote.textContent = msg;
@@ -874,30 +1061,70 @@
       listening = false;
       btnStt.textContent = '🎤 음성 듣기';
       btnStt.classList.remove('on');
-      if(sttFinal){
-        respondTo(sttFinal);
-      } else {
+      var wasIntentional = intentionalAbort;
+      intentionalAbort = false;
+      var elapsed = Date.now() - alwaysStartedAt;
+
+      if(wasIntentional){
+        /* 대답 재생 등으로 잠시 끊은 경우 — TTS 종료 쪽에서 재시작을 예약한다 */
         if(currentState === 'listening') setState('idle');
-        hideCaptionSoon(700);
+        if(alwaysOn && !speaking && !ttsQueued && !alwaysRestartTimer && !sttFinal){
+          scheduleAlwaysRestart(200);
+        }
+        return;
       }
+
+      if(sttFinal){
+        clearAlwaysRestart();
+        respondTo(sttFinal);
+        return;
+      }
+
+      if(alwaysOn){
+        if(!alwaysSawResult && !alwaysHadError && elapsed < 300){
+          /* 시작하자마자 반복 종료되는 비정상 루프 */
+          alwaysErrorCount++;
+          alwaysLastError = alwaysLastError || 'ended-early';
+          if(alwaysErrorCount >= 3){
+            setAlways(false, 'error');
+            sttNote.textContent = '상시 듣기를 자동으로 껐어요(연속 오류 3회). 원인: 음성 인식이 시작되자마자 반복해서 끝났어요. Chrome을 다시 열거나 마이크 권한을 확인해 주세요.';
+            return;
+          }
+        }
+        scheduleAlwaysRestart(700);
+        return;
+      }
+
+      if(currentState === 'listening') setState('idle');
+      hideCaptionSoon(700);
     };
   }
+
+  btnAlways.addEventListener('click', function(){
+    firstGesture();
+    if(!recog) return;
+    if(alwaysOn){
+      setAlways(false, 'user');
+      cancelSpeech();
+      if(currentState !== 'idle') setState('idle');
+    } else {
+      setAlways(true, 'user');
+    }
+  });
 
   btnStt.addEventListener('click', function(){
     firstGesture();
     if(!recog) return;
-    if(listening){
+    if(alwaysOn){
+      var wasListening = listening;
+      setAlways(false, 'manual');
+      if(wasListening) return;
+    } else if(listening){
       try{ recog.stop(); }catch(e){}
       return;
     }
-    speechGen++;
-    clearTimeout(pendingSpeakTimer);
-    clearTimeout(speechSafetyTimer);
-    speaking = false;
-    if('speechSynthesis' in window){
-      try{ speechSynthesis.cancel(); }catch(e){}
-    }
-    hideCaption();
+    cancelSpeech();
+    clearAlwaysRestart();
     sttNote.textContent = '듣는 중…';
     try{
       recog.start();
@@ -998,6 +1225,13 @@
     if(document.visibilityState === 'visible' && wakeWanted && wakeSupported() && !wakeLock){
       acquireWake();
     }
+    if(alwaysOn){
+      if(document.visibilityState === 'hidden'){
+        clearAlwaysRestart();
+      } else if(!listening && !speaking && !ttsQueued && !alwaysRestartTimer){
+        scheduleAlwaysRestart(400);
+      }
+    }
   });
   function firstGesture(){
     if(firstGestureDone) return;
@@ -1087,6 +1321,7 @@
   /* ====================== 시작 ====================== */
   renderMode();
   updateWakeUI();
+  updateAlwaysUI();
   setState('idle');
   scheduleBlink();
   requestAnimationFrame(animateMouth);
