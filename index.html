@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>루시드 미니 로봇 v2 · 매장 안내 점원</title>
+<title>루시드 미니 로봇 v3 · 날씨·검색·기억·모드</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{height:100%;margin:0;background:#000;overflow:hidden}
@@ -145,7 +145,7 @@
 
   /* ---------- 상시 듣기 배지 ---------- */
   #alwaysBadge{
-    position:absolute;top:max(10px,env(safe-area-inset-top));right:96px;z-index:39;
+    position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 40px);right:12px;z-index:38;
     padding:6px 11px;border-radius:999px;
     border:1px solid rgba(74,222,128,.55);background:rgba(10,28,20,.72);
     color:#86efac;font-size:12px;font-weight:700;letter-spacing:.02em;line-height:1.2;
@@ -331,6 +331,37 @@
   .note{font-size:11.5px;line-height:1.5;color:#7c8d99;margin-top:6px;word-break:keep-all}
   .note.ok{color:#86efac}
   .note.err{color:#fca5a5}
+  #btnToggleWebSearch:disabled{opacity:.82;color:#fca5a5;border-color:rgba(252,165,165,.4)}
+
+  /* ---------- v3: 모드 전환 칩 (상단 왼쪽) ---------- */
+  #modeBar{
+    position:absolute;top:max(10px,env(safe-area-inset-top));left:10px;right:92px;z-index:39;
+    max-width:330px;display:flex;gap:5px;align-items:center;
+  }
+  .mchip{
+    flex:1 1 0;min-width:0;
+    border:1px solid rgba(255,255,255,.16);background:rgba(20,26,32,.58);
+    color:#b9c4cc;border-radius:999px;padding:7px 4px;
+    font-size:clamp(10.5px,2.9vw,12.5px);font-weight:700;line-height:1.15;letter-spacing:-.02em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    transition:background .15s ease,border-color .15s ease,color .15s ease;
+  }
+  .mchip:active{transform:scale(.97)}
+  .mchip.active{background:#1e3a44;border-color:#4fd1c5;color:#e6fffb;opacity:1}
+
+  /* ---------- v3: 자막 아래 배지 (날씨·웹 검색) ---------- */
+  #captionText{display:block}
+  #captionBadges{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin-top:6px}
+  .rbadge{
+    display:inline-flex;align-items:center;gap:3px;
+    font-size:11px;font-weight:700;line-height:1.2;
+    border-radius:999px;padding:3px 8px;letter-spacing:.01em;
+    border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#cfe6ef;
+    white-space:nowrap;
+  }
+  .rbadge.weather{border-color:rgba(125,211,252,.45);background:rgba(12,34,48,.78);color:#bfe9ff}
+  .rbadge.web{border-color:rgba(134,239,172,.45);background:rgba(10,32,22,.78);color:#b7f7cf}
 </style>
 </head>
 <body>
@@ -389,7 +420,13 @@
   </div>
 
   <!-- 자막 -->
-  <div id="caption" aria-live="polite"></div>
+  <div id="caption" aria-live="polite">
+    <div id="captionText"></div>
+    <div id="captionBadges" hidden>
+      <span class="rbadge weather" id="badgeWeather" hidden></span>
+      <span class="rbadge web" id="badgeWeb" hidden></span>
+    </div>
+  </div>
 
   <!-- 안내 카드 팝업 (화면 중앙 하단) -->
   <div id="guideCard" role="dialog" aria-live="polite" aria-label="안내 카드">
@@ -420,6 +457,13 @@
     </div>
   </div>
 
+  <!-- 모드 전환 칩 (v3) -->
+  <div id="modeBar" role="tablist" aria-label="모드 전환">
+    <button class="mchip" type="button" data-mode="shop" role="tab" title="매장 점원 모드" aria-label="매장 점원 모드">🎩 점원</button>
+    <button class="mchip" type="button" data-mode="free" role="tab" title="자유 수다 모드" aria-label="자유 수다 모드">💬 수다</button>
+    <button class="mchip" type="button" data-mode="kids" role="tab" title="아이들 친구 모드" aria-label="아이들 친구 모드">🧒 친구</button>
+  </div>
+
   <!-- 설정 버튼 -->
   <button id="btnSettings" type="button" aria-expanded="false" aria-controls="panel">⚙ 설정</button>
 
@@ -438,11 +482,11 @@
     <div class="panel-body" id="panelBody">
 
       <div class="sec">
-        <div class="sec-title">모드 프리셋 (인사말 3줄)</div>
+        <div class="sec-title">모드 (3종 · 역할 프롬프트)</div>
         <div class="chips" id="modeChips">
-          <button class="chip" type="button" data-mode="desk">책상 비서</button>
-          <button class="chip" type="button" data-mode="shop">매장 점원</button>
-          <button class="chip" type="button" data-mode="stage">공연 안내</button>
+          <button class="chip" type="button" data-mode="shop">🎩 매장 점원</button>
+          <button class="chip" type="button" data-mode="free">💬 자유 수다</button>
+          <button class="chip" type="button" data-mode="kids">🧒 아이들 친구</button>
         </div>
         <div class="greets" id="greetList"></div>
       </div>
@@ -498,12 +542,18 @@
             <option value="gemini-2.5-flash">gemini-2.5-flash (기존 키용)</option>
           </select>
         </div>
-        <div class="sec-sub">매장/점원 역할 프롬프트 (시스템 프롬프트)</div>
+        <div class="row" style="margin-top:10px">
+          <button id="btnToggleWebSearch" class="btn" type="button" aria-pressed="true">🌐 실시간 웹 검색 (Google): 켜짐</button>
+        </div>
+        <div class="note" id="webSearchNote">켜짐 — 실시간 질문(오늘·최신·뉴스·환율 등)에서만 Google 검색 그라운딩을 시도합니다. 지원되지 않는 키처럼 실패하면 자동으로 일반 대화로 답해요.</div>
+        <div class="sec-sub" id="sysPromptLabel">역할 프롬프트 (현재 모드: 매장 점원)</div>
         <textarea id="sysPrompt" rows="5" spellcheck="false" aria-label="시스템 프롬프트"></textarea>
         <div class="row">
           <button id="btnTestAI" class="btn primary" type="button">🔌 연결 테스트</button>
           <button id="btnResetPrompt" class="btn" type="button">기본 프롬프트</button>
+          <button id="btnResetConv" class="btn" type="button">🧹 대화 초기화</button>
         </div>
+        <div class="note" id="convNote">대화 기억: 0턴 / 최대 8턴</div>
         <div class="note" id="aiNote">아직 테스트하지 않았어요.</div>
       </div>
 
@@ -617,14 +667,33 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   var btnToggleChat = document.getElementById('btnToggleChat');
   var btnToggleAutoClose = document.getElementById('btnToggleAutoClose');
 
+  /* v3 요소 */
+  var modeBarChips = Array.prototype.slice.call(document.querySelectorAll('#modeBar .mchip'));
+  var captionText = document.getElementById('captionText');
+  var captionBadges = document.getElementById('captionBadges');
+  var badgeWeather = document.getElementById('badgeWeather');
+  var badgeWeb = document.getElementById('badgeWeb');
+  var btnToggleWebSearch = document.getElementById('btnToggleWebSearch');
+  var webSearchNote = document.getElementById('webSearchNote');
+  var btnResetConv = document.getElementById('btnResetConv');
+  var convNote = document.getElementById('convNote');
+  var sysPromptLabel = document.getElementById('sysPromptLabel');
+
   /* ====================== 설정 저장소 ====================== */
   var STORE_KEY = 'lucidRobot_v2_settings';
   var DEFAULT_PROMPT = '너는 루시드매직의 친절한 매장 안내 로봇이야. 루시드매직은 마술 공연, 어린이 뮤지컬·어린이 컨셉 연극, 마술도구·무대소품 제작, 간판·인테리어 디자인·시공, 3D프린팅 소품, 인쇄물·포스터·티켓, 공연 촬영·영상 편집을 직접 해. 항상 2문장 이내의 짧고 친근한 한국어 구어체로 대답하고, 이모지와 목록 기호는 쓰지 마. 가격·주소·영업시간·일정처럼 설정에서 입력해야 하는 정보는 지어내지 말고 "화면의 안내 카드를 봐 주세요" 또는 "설정에서 확인해 주세요"라고 안내해. 사용자가 메뉴, 가격, 예약·문의, 위치·시간을 물으면 관련 안내 카드가 화면에 함께 뜬다고 생각하고 짧게 안내해.';
+
+  var DEFAULT_PROMPT_FREE = '너는 루시드매직 매장의 루시드 미니 로봇이야. 지금은 "자유 수다" 모드라서 매장 안내에 얽매이지 않고 일반 질문·상식·농담·고민 상담·최신 정보 검색을 자유롭게 도와줘. 항상 2~4문장의 친근한 한국어 구어체로 대답하고 이모지와 목록 기호는 쓰지 마. 모르는 사실은 지어내지 말고, 함께 주어진 현재 날짜·시각·실시간 날씨·웹 검색 결과는 사실로 활용해. 매장 안내 카드가 자동으로 뜨지 않으니 카드를 봐 달라는 말은 하지 마.';
+  var DEFAULT_PROMPT_KIDS = '너는 어린이 친구 "루시드 미니 로봇"이야. 지금은 "아이들 친구" 모드야. 초등학생에게 말하듯 아주 쉽고 다정한 말투로 2~3문장만 말해. 이모지와 목록 기호는 쓰지 마. 퀴즈, 동화, 재미있는 놀이, 상식을 좋아하고, 어려운 말은 쉬운 말로 풀어서 설명해. 무섭거나 위험한 이야기는 하지 말고, 모르는 건 모른다고 솔직하게 말해. 함께 주어진 현재 날짜·시각·날씨 정보는 사실이야.';
 
   var DEFAULTS = {
     geminiKey: '',
     model: 'gemini-3.5-flash-lite',
     systemPrompt: DEFAULT_PROMPT,
+    promptFree: DEFAULT_PROMPT_FREE,
+    promptKids: DEFAULT_PROMPT_KIDS,
+    mode: 'shop',
+    webSearch: true,
     qrUrl: '',
     cardMenu: '🎩 공연 — 마술쇼 · 어린이 뮤지컬 · 어린이 컨셉 연극\n🛠 제작 — 마술도구 · 무대소품\n🪧 간판 · 인테리어 디자인 · 시공\n🖨 3D프린팅 소품 · 인쇄물 · 포스터 · 티켓\n🎬 공연 촬영 · 영상 편집\n※ 세부 품목은 [설정에서 수정 가능]',
     cardPrice: '가격은 프로그램 · 규모 · 일정에 따라 달라져요.\n원하시는 공연이나 제작 내용을 말씀해 주시면\n맞춤 견적을 안내해 드립니다.\n※ 가격표는 [설정에서 수정 가능]',
@@ -674,6 +743,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if(typeof s.geminiKey === 'string') d.geminiKey = s.geminiKey;
       if(s.model === 'gemini-3.5-flash-lite' || s.model === 'gemini-2.5-flash') d.model = s.model;
       if(typeof s.systemPrompt === 'string') d.systemPrompt = s.systemPrompt;
+      if(typeof s.promptFree === 'string') d.promptFree = s.promptFree;
+      if(typeof s.promptKids === 'string') d.promptKids = s.promptKids;
+      if(s.mode === 'shop' || s.mode === 'free' || s.mode === 'kids') d.mode = s.mode;
+      if(typeof s.webSearch === 'boolean') d.webSearch = s.webSearch;
       if(typeof s.qrUrl === 'string') d.qrUrl = s.qrUrl;
       if(typeof s.cardMenu === 'string') d.cardMenu = s.cardMenu;
       if(typeof s.cardPrice === 'string') d.cardPrice = s.cardPrice;
@@ -685,36 +758,53 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return d;
   })();
 
-  /* ====================== 모드 프리셋 ====================== */
+  /* ====================== 모드 3종 (v3) ====================== */
   var MODES = {
-    desk: {
-      name: '책상 비서',
-      greets: [
-        '안녕하세요! 오늘 할 일부터 같이 정리해 볼까요?',
-        '필요한 게 있으면 언제든 말 걸어 주세요.',
-        '잠깐 쉬어 가도 좋아요. 제가 옆에 있을게요.'
-      ]
-    },
     shop: {
       name: '매장 점원',
+      emoji: '🎩',
+      promptKey: 'systemPrompt',
+      defaultPrompt: DEFAULT_PROMPT,
+      switchSay: '매장 점원 모드로 바꿨어요. 루시드매직에서 무엇을 도와드릴까요?',
       greets: [
         '어서 오세요! 루시드매직에 오신 것을 환영합니다.',
         '구경하실 상품이 있으시면 편하게 불러 주세요.',
         '필요하신 게 있으면 말씀만 해 주세요!'
       ]
     },
-    stage: {
-      name: '공연 안내',
+    free: {
+      name: '자유 수다',
+      emoji: '💬',
+      promptKey: 'promptFree',
+      defaultPrompt: DEFAULT_PROMPT_FREE,
+      switchSay: '자유 수다 모드로 바꿨어요. 편하게 이야기해 드릴게요!',
       greets: [
-        '안녕하세요! 곧 공연이 시작됩니다. 입장해 주세요.',
-        '휴대폰은 소리 끄기로 부탁드립니다.',
-        '즐거운 관람 되세요! 함께해 주셔서 감사합니다.'
+        '안녕하세요! 오늘 어떤 이야기를 나눠 볼까요?',
+        '궁금한 거나 재미있는 이야기, 뭐든 물어봐 주세요.',
+        '심심할 때 불러 주세요. 수다 떨 준비됐어요!'
+      ]
+    },
+    kids: {
+      name: '아이들 친구',
+      emoji: '🧒',
+      promptKey: 'promptKids',
+      defaultPrompt: DEFAULT_PROMPT_KIDS,
+      switchSay: '아이들 친구 모드로 바꿨어요! 같이 신나게 놀아요!',
+      greets: [
+        '안녕! 나는 루시드 미니 로봇이야. 같이 놀자!',
+        '오늘 뭐 하고 놀까? 수수께끼도 내 줄 수 있어!',
+        '궁금한 게 있으면 뭐든지 물어봐!'
       ]
     }
   };
   var TTS_SAMPLE = '안녕하세요! 저는 루시드매직 미니 로봇이에요. 오늘도 반가워요!';
 
-  var currentMode = 'desk';
+  var currentMode = MODES[settings.mode] ? settings.mode : 'shop';
+  var MAX_TURNS = 8;
+  var conversation = [];        /* [{user, model}] 최근 대화 기억 (메모리만) */
+  var groundingUnsupported = false;
+  var groundingReason = '';
+  var lastWeather = null;       /* {city, lat, lon, ts} 최근 날씨 조회 */
   var currentState = 'idle';
   var greetIndex = 0;
   var speaking = false;
@@ -838,9 +928,35 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   /* ====================== 자막 ====================== */
-  function showCaption(text){
+  function hideCaptionBadges(){
+    badgeWeather.hidden = true;
+    badgeWeb.hidden = true;
+    captionBadges.hidden = true;
+  }
+  function renderCaptionBadges(badges){
+    hideCaptionBadges();
+    if(!badges) return;
+    var any = false;
+    if(badges.weather){
+      badgeWeather.textContent = badges.weather;
+      badgeWeather.hidden = false;
+      any = true;
+    }
+    if(badges.web){
+      var t = '🌐 웹 검색';
+      if(badges.web.sources && badges.web.sources.length){
+        t += ' · ' + badges.web.sources.slice(0, 2).join(', ');
+      }
+      badgeWeb.textContent = t;
+      badgeWeb.hidden = false;
+      any = true;
+    }
+    captionBadges.hidden = !any;
+  }
+  function showCaption(text, badges){
     clearTimeout(captionTimer);
-    captionEl.textContent = text;
+    captionText.textContent = text;
+    renderCaptionBadges(badges);
     captionEl.classList.add('show');
     /* 자막 줄 수가 바뀌면 위쪽 잘림 방지 위치를 다시 계산 */
     scheduleLayout();
@@ -910,7 +1026,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if(alwaysOn && !listening) scheduleAlwaysRestart(600);
   }
 
-  function speak(text, onEnd){
+  function speak(text, onEnd, badges){
     text = (text || '').trim();
     if(!text) return;
     ttsQueued = false;
@@ -919,7 +1035,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
     if(!('speechSynthesis' in window)){
       setState('happy', 2600);
-      showCaption(text);
+      showCaption(text, badges);
       hideCaptionSoon(2600);
       if(alwaysOn) scheduleAlwaysRestart(3200);
       return;
@@ -941,7 +1057,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
     speaking = true;
     setState('speaking');
-    showCaption(text);
+    showCaption(text, badges);
 
     var finished = false;
     var finish = function(){
@@ -980,7 +1096,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     speechSafetyTimer = setTimeout(finish, Math.max(3000, text.length * 320 + 2000));
   }
 
-  function sayWithHappy(text){
+  function sayWithHappy(text, onEnd, badges){
     text = (text || '').trim();
     if(!text) return;
     speechGen++;
@@ -998,14 +1114,28 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     pauseAlwaysForTts();
     pendingSpeakTimer = setTimeout(function(){
       pendingSpeakTimer = null;
-      speak(text);
+      speak(text, onEnd, badges);
     }, 420);
   }
 
-  /* ====================== 모드 그리기 ====================== */
+  /* ====================== 모드 그리기 (v3) ====================== */
+  function currentPromptKey(){ return MODES[currentMode].promptKey; }
+  function getModePrompt(mode){
+    var m = MODES[mode || currentMode] || MODES.shop;
+    var v = settings[m.promptKey];
+    return (typeof v === 'string' && v.trim()) ? v.trim() : m.defaultPrompt;
+  }
+  function updateConvUI(){
+    if(!convNote) return;
+    convNote.textContent = '대화 기억: ' + conversation.length + '턴 / 최대 ' + MAX_TURNS + '턴';
+  }
   function renderMode(){
     modeChips.forEach(function(c){
       c.classList.toggle('active', c.dataset.mode === currentMode);
+    });
+    modeBarChips.forEach(function(c){
+      c.classList.toggle('active', c.dataset.mode === currentMode);
+      c.setAttribute('aria-selected', c.dataset.mode === currentMode ? 'true' : 'false');
     });
     greetListEl.innerHTML = '';
     MODES[currentMode].greets.forEach(function(g, i){
@@ -1031,17 +1161,35 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       });
       greetListEl.appendChild(b);
     });
+    if(sysPromptEl && document.activeElement !== sysPromptEl){
+      sysPromptEl.value = getModePrompt(currentMode);
+    }
+    if(sysPromptLabel){
+      sysPromptLabel.textContent = '역할 프롬프트 (현재 모드: ' + MODES[currentMode].name + ')';
+    }
   }
 
-  modeChips.forEach(function(c){
-    c.addEventListener('click', function(){
-      if(MODES[c.dataset.mode]){
-        currentMode = c.dataset.mode;
-        greetIndex = 0;
-        renderMode();
-      }
-    });
-  });
+  function switchMode(mode){
+    if(!MODES[mode] || mode === currentMode) return;
+    currentMode = mode;
+    settings.mode = mode;
+    persist();
+    greetIndex = 0;
+    cancelPendingAsk();
+    conversation = [];
+    lastWeather = null;
+    updateConvUI();
+    renderMode();
+    closeGuideCard();
+    cancelSpeech();
+    sayWithHappy(MODES[currentMode].switchSay);
+  }
+
+  function bindModeChip(c){
+    c.addEventListener('click', function(){ switchMode(c.dataset.mode); });
+  }
+  modeChips.forEach(bindModeChip);
+  modeBarChips.forEach(bindModeChip);
 
   /* ====================== 표정 테스트 버튼 ====================== */
   var STATE_HOLD = { happy: 3500, listening: 6000, thinking: 5000, speaking: 4000 };
@@ -1864,10 +2012,231 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   /* ---------- Gemini API (브라우저에서 직접 호출 · 키는 이 기기에만) ---------- */
   function getGeminiKey(){ return String(settings.geminiKey || '').trim(); }
-  function getSystemPrompt(){
-    var p = String(settings.systemPrompt || '').trim();
-    return p || DEFAULT_PROMPT;
+
+  /* ---------- v3: 실시간 참고 정보(현재 시각·날씨) → 시스템 프롬프트 ---------- */
+  function pad2(n){ return (n < 10 ? '0' : '') + n; }
+  function nowContextText(){
+    var d = new Date();
+    var days = ['일', '월', '화', '수', '목', '금', '토'];
+    return '현재 날짜·시각: ' + d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate())
+      + ' (' + days[d.getDay()] + '요일) ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ' (한국 시간, Asia/Seoul)';
   }
+  function buildSystemPrompt(weather){
+    var p = getModePrompt(currentMode);
+    var extra = ['[실시간 참고 정보 — 아래 사실은 실제 조회값이니 지어내지 말고 그대로 활용해]', '- ' + nowContextText()];
+    if(weather) extra.push(weatherContextText(weather));
+    return p + '\n\n' + extra.join('\n');
+  }
+
+  /* ---------- v3: 오늘 날씨 실시간 조회 (Open-Meteo · 키 불필요) ---------- */
+  var WEATHER_CITIES = [
+    ['서울', 37.5665, 126.9780], ['인천', 37.4563, 126.7052], ['송도', 37.3825, 126.6565],
+    ['부산', 35.1796, 129.0756], ['대구', 35.8714, 128.6014], ['대전', 36.3504, 127.3845],
+    ['광주', 35.1595, 126.8526], ['제주', 33.4996, 126.5312], ['서귀포', 33.2541, 126.5601],
+    ['수원', 37.2636, 127.0286], ['고양', 37.6584, 126.8320], ['성남', 37.4200, 127.1265],
+    ['용인', 37.2411, 127.1776], ['부천', 37.5035, 126.7660], ['김포', 37.6153, 126.7156],
+    ['안양', 37.3925, 126.9269], ['안산', 37.3219, 126.8309], ['화성', 37.1995, 126.8312],
+    ['평택', 36.9922, 127.1129], ['시흥', 37.3800, 126.8029], ['광명', 37.4785, 126.8647],
+    ['의정부', 37.7381, 127.0338], ['남양주', 37.6360, 127.2165], ['하남', 37.5393, 127.2148],
+    ['파주', 37.7599, 126.7800], ['이천', 37.2720, 127.4350], ['오산', 37.1499, 127.0774],
+    ['군포', 37.3617, 126.9352], ['양주', 37.7853, 127.0457], ['구리', 37.5943, 127.1296],
+    ['포천', 37.8949, 127.2003], ['춘천', 37.8813, 127.7300], ['원주', 37.3422, 127.9202],
+    ['강릉', 37.7519, 128.8761], ['속초', 38.2070, 128.5918], ['청주', 36.6424, 127.4890],
+    ['충주', 36.9910, 127.9259], ['제천', 37.1326, 128.1910], ['천안', 36.8151, 127.1139],
+    ['아산', 36.7898, 127.0018], ['세종', 36.4800, 127.2890], ['논산', 36.1872, 127.0987],
+    ['전주', 35.8242, 127.1480], ['익산', 35.9483, 126.9576], ['군산', 35.9677, 126.7367],
+    ['목포', 34.8118, 126.3922], ['여수', 34.7604, 127.6622], ['순천', 34.9506, 127.4872],
+    ['나주', 35.0160, 126.7108], ['포항', 36.0190, 129.3435], ['경주', 35.8562, 129.2247],
+    ['구미', 36.1195, 128.3446], ['안동', 36.5684, 128.7294], ['영주', 36.8057, 128.6240],
+    ['울산', 35.5384, 129.3114], ['창원', 35.2280, 128.6811], ['김해', 35.2342, 128.8894],
+    ['진주', 35.1800, 128.1076], ['양산', 35.3350, 129.0370], ['거제', 34.8806, 128.6214],
+    ['통영', 34.8544, 128.4331], ['밀양', 35.5038, 128.7466], ['김천', 36.1398, 128.1136],
+    ['상주', 36.4109, 128.1591], ['문경', 36.5866, 128.1868], ['보령', 36.3334, 126.6128],
+    ['서산', 36.7849, 126.4503], ['공주', 36.4465, 127.1190], ['당진', 36.8930, 126.6286],
+    ['홍성', 36.6010, 126.6608], ['태안', 36.7456, 126.2980], ['음성', 36.9406, 127.6905],
+    ['진천', 36.8554, 127.4357]
+  ].sort(function(a, b){ return b[0].length - a[0].length; });
+  var WEATHER_DEFAULT_CITY = '인천';
+  var WEATHER_RE = /날씨|기온|온도|우산|미세먼지|황사|대기질|공기\s?질|습도|체감|소나기|안개|맑음|흐려|흐림|바람이|풍속|쾌적|(^|[^가-힣])비\s?(가|는|도)?\s?(와|오|올|온|예)|(^|[^가-힣])눈\s?(이\s?)?(와|오|올|온|이\s?오|이\s?올)|춥|추워|추운|덥|더워|더운/;
+  var CITY_STOPWORDS = { '오늘':1, '내일':1, '모레':1, '어제':1, '지금':1, '현재':1, '이번':1, '다음':1, '주말':1, '아침':1, '점심':1, '저녁':1, '밤':1, '낮':1, '오전':1, '오후':1, '우리':1, '여기':1, '저기':1, '거기':1, '그쪽':1, '이쪽':1, '한국':1, '대한민국':1, '전국':1, '지역':1, '동네':1, '집':1, '매장':1, '가게':1, '날씨':1, '기온':1, '온도':1, '우산':1, '미세먼지':1, '황사':1, '대기질':1, '공기':1, '비':1, '눈':1, '바람':1, '습도':1 };
+
+  function detectCity(text){
+    var t = String(text || '');
+    for(var i = 0; i < WEATHER_CITIES.length; i++){
+      if(t.indexOf(WEATHER_CITIES[i][0]) !== -1){
+        return { name: WEATHER_CITIES[i][0], lat: WEATHER_CITIES[i][1], lon: WEATHER_CITIES[i][2] };
+      }
+    }
+    return null;
+  }
+  function extractCityCandidate(text){
+    var t = String(text || '').replace(/\s+/g, ' ').trim();
+    var m = t.match(/(?:^|\s)([가-힣]{2,5}?)(?:시|군|구|읍|면)?\s*(?:은|는|의|이|에서)?\s*(?:날씨|기온|온도|우산|미세먼지|대기질|비|눈|바람|습도)/);
+    if(m && m[1] && !CITY_STOPWORDS[m[1]]) return m[1];
+    m = t.match(/([가-힣]{2,5})(?:시|군|구)\s*(?:날씨|기온|온도)/);
+    if(m && m[1] && !CITY_STOPWORDS[m[1]]) return m[1];
+    return '';
+  }
+  function geocodeCity(name){
+    var tries = [name, name + '시', name + '군', name + '구'];
+    var idx = 0;
+    function attempt(){
+      if(idx >= tries.length) return Promise.resolve(null);
+      var q = tries[idx++];
+      var url = 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=1&language=ko&format=json&countryCode=KR';
+      return fetch(url).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+        var res = (d && d.results && d.results[0]) ? d.results[0] : null;
+        if(res && typeof res.latitude === 'number' && typeof res.longitude === 'number' && res.country_code === 'KR'){
+          return { name: res.name, lat: res.latitude, lon: res.longitude };
+        }
+        return attempt();
+      }).catch(function(){ return attempt(); });
+    }
+    return attempt();
+  }
+  function resolveWeatherCity(text){
+    var c = detectCity(text);
+    if(c) return Promise.resolve(c);
+    var cand = extractCityCandidate(text);
+    if(cand){
+      return geocodeCity(cand).then(function(g){ return g; }, function(){ return null; });
+    }
+    return Promise.resolve(null);
+  }
+  function isWeatherQuery(text){
+    var t = String(text || '').trim();
+    if(WEATHER_RE.test(t)) return true;
+    if(lastWeather && (Date.now() - lastWeather.ts) < 10 * 60 * 1000){
+      if(/^(그럼|그러면|내일은|내일|모레|주말은|주말|이번\s?주는|오늘은|지금은|저녁은|밤은|아침은)[?.!~ ]*$/.test(t)) return true;
+      if(/내일|모레|주말/.test(t) && /어때|어떄|온도|기온|날씨|비|눈|우산|추|덥/.test(t)) return true;
+    }
+    return false;
+  }
+  var WMO_DESC = {
+    0: '맑음', 1: '대체로 맑음', 2: '구름 조금', 3: '흐림',
+    45: '안개', 48: '서리 안개', 51: '약한 이슬비', 53: '이슬비', 55: '강한 이슬비',
+    56: '어는 이슬비', 57: '어는 이슬비', 61: '약한 비', 63: '비', 65: '강한 비',
+    66: '어는 비', 67: '어는 비', 71: '약한 눈', 73: '눈', 75: '강한 눈', 77: '눈 알갱이',
+    80: '약한 소나기', 81: '소나기', 82: '강한 소나기', 85: '눈 소나기', 86: '강한 눈 소나기',
+    95: '천둥번개', 96: '천둥번개(우박)', 99: '천둥번개(강한 우박)'
+  };
+  function wmoDesc(code){ return WMO_DESC[code] || '날씨 정보'; }
+  function wmoEmoji(code){
+    if(code === 0) return '☀️';
+    if(code === 1 || code === 2) return '🌤️';
+    if(code === 3) return '☁️';
+    if(code === 45 || code === 48) return '🌫️';
+    if((code >= 71 && code <= 77) || code === 85 || code === 86) return '❄️';
+    if((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return '🌧️';
+    if(code >= 95) return '⛈️';
+    return '🌤️';
+  }
+  function fmtNum(n){
+    if(typeof n !== 'number' || !isFinite(n)) return '-';
+    return String(Math.round(n * 10) / 10);
+  }
+  function withEyo(word){
+    word = String(word || '');
+    if(!word) return '';
+    var c = word.charCodeAt(word.length - 1);
+    var hasJong = (c >= 0xAC00 && c <= 0xD7A3) ? ((c - 0xAC00) % 28) !== 0 : false;
+    return word + (hasJong ? '이에요' : '예요');
+  }
+  function fetchForecast(lat, lon){
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + encodeURIComponent(lat) + '&longitude=' + encodeURIComponent(lon)
+      + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m'
+      + '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+      + '&timezone=Asia%2FSeoul';
+    return fetch(url).then(function(r){
+      if(!r.ok) throw new Error('Open-Meteo HTTP ' + r.status);
+      return r.json();
+    });
+  }
+  function fetchAirQuality(lat, lon){
+    var url = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + encodeURIComponent(lat) + '&longitude=' + encodeURIComponent(lon)
+      + '&current=pm10,pm2_5&timezone=Asia%2FSeoul';
+    return fetch(url).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+  }
+  function buildWeatherData(city, json, air){
+    var cur = (json && json.current) || {};
+    var d = (json && json.daily) || {};
+    var times = d.time || [];
+    var out = {
+      city: city.name,
+      updatedAt: cur.time || '',
+      temp: cur.temperature_2m,
+      feels: cur.apparent_temperature,
+      humidity: cur.relative_humidity_2m,
+      code: cur.weather_code,
+      wind: cur.wind_speed_10m,
+      desc: wmoDesc(cur.weather_code),
+      emoji: wmoEmoji(cur.weather_code),
+      days: []
+    };
+    for(var i = 0; i < Math.min(times.length, 2); i++){
+      out.days.push({
+        date: times[i],
+        tmax: (d.temperature_2m_max || [])[i],
+        tmin: (d.temperature_2m_min || [])[i],
+        pop: (d.precipitation_probability_max || [])[i]
+      });
+    }
+    if(air && air.current){
+      out.pm10 = air.current.pm10;
+      out.pm25 = air.current.pm2_5;
+    }
+    return out;
+  }
+  function loadWeather(target, wantAir){
+    return fetchForecast(target.lat, target.lon).then(function(json){
+      if(!json || !json.current) throw new Error('날씨 응답 형식 오류');
+      if(!wantAir) return buildWeatherData(target, json, null);
+      return fetchAirQuality(target.lat, target.lon).then(function(air){
+        return buildWeatherData(target, json, air);
+      });
+    });
+  }
+  function weatherContextText(w){
+    var lines = [];
+    lines.push('- 위치: ' + w.city + ' (Open-Meteo 실시간 조회' + (w.updatedAt ? ', ' + w.updatedAt + ' 기준' : '') + ')');
+    lines.push('- 현재: ' + fmtNum(w.temp) + '°C, 체감 ' + fmtNum(w.feels) + '°C, ' + w.desc + ' (날씨 코드 ' + w.code + '), 습도 ' + fmtNum(w.humidity) + '%, 바람 ' + fmtNum(w.wind) + ' km/h');
+    if(w.days[0]) lines.push('- 오늘(' + w.days[0].date + '): 최고 ' + fmtNum(w.days[0].tmax) + '°C / 최저 ' + fmtNum(w.days[0].tmin) + '°C, 최대 강수확률 ' + fmtNum(w.days[0].pop) + '%');
+    if(w.days[1]) lines.push('- 내일(' + w.days[1].date + '): 최고 ' + fmtNum(w.days[1].tmax) + '°C / 최저 ' + fmtNum(w.days[1].tmin) + '°C, 최대 강수확률 ' + fmtNum(w.days[1].pop) + '%');
+    if(typeof w.pm10 === 'number') lines.push('- 미세먼지 PM10 ' + fmtNum(w.pm10) + '㎍/㎥, 초미세먼지 PM2.5 ' + fmtNum(w.pm25) + '㎍/㎥');
+    return lines.join('\n');
+  }
+  function weatherTip(day, w){
+    var code = w.code;
+    var isSnow = (code >= 71 && code <= 77) || code === 85 || code === 86;
+    var isRain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+    var pop = day && typeof day.pop === 'number' ? day.pop : null;
+    var low = day && typeof day.tmin === 'number' ? day.tmin : w.feels;
+    var high = day && typeof day.tmax === 'number' ? day.tmax : w.temp;
+    if(isSnow) return '눈이 와요. 미끄럽지 않게 따뜻하게 입고 나가세요.';
+    if(isRain) return '비가 와요. 우산을 꼭 챙기세요.';
+    if(pop !== null && pop >= 60) return '비가 올 수 있으니 우산을 챙기세요.';
+    if(pop !== null && pop >= 30) return '우산을 챙기면 좋아요.';
+    if(typeof low === 'number' && low <= -5) return '많이 추워요. 따뜻하게 입으세요.';
+    if(typeof low === 'number' && low <= 2) return '쌀쌀해요. 겉옷을 챙기세요.';
+    if(typeof high === 'number' && high >= 30) return '더우니 시원하게 입으세요.';
+    return '외출하기 괜찮은 날씨예요.';
+  }
+  function weatherSummaryText(w, text){
+    var day = w.days[0] || null;
+    var ahead = /내일/.test(text) && w.days[1];
+    if(ahead) day = w.days[1];
+    var parts = [];
+    if(ahead){
+      parts.push('내일 ' + w.city + '은 최고 ' + fmtNum(day.tmax) + '도, 최저 ' + fmtNum(day.tmin) + '도이고 강수 확률은 ' + fmtNum(day.pop) + '%예요.');
+    } else {
+      parts.push('지금 ' + w.city + '은 ' + fmtNum(w.temp) + '도, 체감 ' + fmtNum(w.feels) + '도로 ' + withEyo(w.desc) + '.');
+      if(day) parts.push('오늘 최고 ' + fmtNum(day.tmax) + '도, 최저 ' + fmtNum(day.tmin) + '도이고 강수 확률은 ' + fmtNum(day.pop) + '%예요.');
+    }
+    if(typeof w.pm10 === 'number') parts.push('미세먼지는 PM10 ' + fmtNum(w.pm10) + ', 초미세먼지는 ' + fmtNum(w.pm25) + ' 수준이에요.');
+    parts.push(weatherTip(day || {}, w));
+    return parts.join(' ');
+  }
+
   function geminiEndpoint(model){
     return 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
   }
@@ -1902,22 +2271,60 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return cleanupReply(s);
   }
 
+  function domainOf(uri){
+    try{
+      var h = new URL(uri).hostname.replace(/^www\./i, '');
+      if(/vertexaisearch|google\.com$/i.test(h)) return '';
+      return h;
+    }catch(e){ return ''; }
+  }
+  function extractGrounding(data){
+    var c = data && data.candidates && data.candidates[0];
+    var gm = c && c.groundingMetadata;
+    var info = { grounded: false, sources: [], queries: [] };
+    if(!gm) return info;
+    info.queries = Array.isArray(gm.webSearchQueries) ? gm.webSearchQueries.slice(0, 4) : [];
+    var chunks = Array.isArray(gm.groundingChunks) ? gm.groundingChunks : [];
+    for(var i = 0; i < chunks.length && info.sources.length < 4; i++){
+      var web = chunks[i] && chunks[i].web;
+      if(!web) continue;
+      var label = String(web.title || '').trim();
+      if(!label && web.uri) label = domainOf(web.uri);
+      label = label.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/.*$/, '').trim();
+      if(label.length > 28) label = label.slice(0, 28) + '…';
+      if(label && info.sources.indexOf(label) === -1) info.sources.push(label);
+    }
+    info.grounded = !!(info.queries.length || chunks.length || (gm.groundingSupports && gm.groundingSupports.length) || gm.searchEntryPoint);
+    return info;
+  }
+
   function callGemini(userText, key, model, systemPrompt, opts){
     opts = opts || {};
+    var contents = [];
+    var hist = opts.history || [];
+    for(var hi = 0; hi < hist.length; hi++){
+      var pair = hist[hi];
+      if(!pair || !pair.user || !pair.model) continue;
+      contents.push({ role: 'user', parts: [{ text: pair.user }] });
+      contents.push({ role: 'model', parts: [{ text: pair.model }] });
+    }
+    contents.push({ role: 'user', parts: [{ text: userText }] });
     var body = {
-      contents: [{ role: 'user', parts: [{ text: userText }] }],
+      contents: contents,
       generationConfig: { temperature: 0.6, maxOutputTokens: 220 }
     };
+    if(opts.useSearch) body.tools = [{ google_search: {} }];
     if(systemPrompt) body.systemInstruction = { parts: [{ text: systemPrompt }] };
     if(model.indexOf('2.5') !== -1){
       body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
     }
     var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
     var timedOut = false;
+    var timeoutMs = opts.timeoutMs || 15000;
     var timer = ctrl ? setTimeout(function(){
       timedOut = true;
       try{ ctrl.abort(); }catch(e){}
-    }, opts.timeoutMs || 15000) : null;
+    }, timeoutMs) : null;
     var start = Date.now();
 
     return fetch(geminiEndpoint(model), {
@@ -1937,6 +2344,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           var err = new Error(describeGeminiHttpError(res.status, msg));
           err.status = res.status;
           err.detail = msg;
+          err.rawStatus = (data && data.error && data.error.status) || '';
+          var details = (data && data.error && Array.isArray(data.error.details)) ? data.error.details : [];
+          err.quotaFailure = details.some(function(x){ return /QuotaFailure|RetryInfo/.test((x && x['@type']) || ''); });
           err.handled = true;
           throw err;
         }
@@ -1950,7 +2360,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           emptyErr.handled = true;
           throw emptyErr;
         }
-        return { text: out, ms: Date.now() - start, model: model };
+        var gr = extractGrounding(data);
+        return { text: out, ms: Date.now() - start, model: model, grounded: gr.grounded, sources: gr.sources, queries: gr.queries, usedSearch: !!opts.useSearch };
       });
     }).then(function(r){
       if(timer) clearTimeout(timer);
@@ -1958,19 +2369,37 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }, function(err){
       if(timer) clearTimeout(timer);
       if(err && (err.handled || err.status)) throw err;
-      if(timedOut) throw new Error('응답 시간 초과(15초)');
+      if(timedOut) throw new Error('응답 시간 초과(' + Math.round(timeoutMs / 1000) + '초)');
       if(err && err.name === 'AbortError') throw new Error('요청이 중단됐어요.');
       throw new Error('네트워크 오류 — 인터넷 연결을 확인해 주세요.');
     });
   }
 
-  /* ---------- 대화 처리 (Gemini → 실패/키 없음 시 FAQ 폴백) ---------- */
+  /* ---------- 대화 처리 (v3: 날씨·웹 검색·연속 기억·모드 → 실패 시 폴백) ---------- */
   function cancelPendingAsk(){
     askSeq++;
     busyThinking = false;
   }
 
-  function deliverReply(reply, cardKey){
+  function rememberTurn(userText, modelText){
+    conversation.push({ user: userText, model: modelText });
+    while(conversation.length > MAX_TURNS) conversation.shift();
+    updateConvUI();
+  }
+
+  function resetConversation(opts){
+    conversation = [];
+    lastWeather = null;
+    updateConvUI();
+    if(opts && opts.greet){
+      greetIndex = 0;
+      cancelPendingAsk();
+      closeGuideCard();
+      sayWithHappy(MODES[currentMode].greets[0]);
+    }
+  }
+
+  function deliverReply(reply, cardKey, badges){
     reply = cleanupReply(reply);
     var ck = cardKey;
     if(ck === 'qr' && !normalizeUrl(settings.qrUrl)){
@@ -1979,46 +2408,162 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if(!reply) reply = '죄송해요, 다시 한 번 말씀해 주세요.';
     if(ck) showGuideCard(ck);
     else closeGuideCard();
-    sayWithHappy(reply);
+    sayWithHappy(reply, undefined, badges);
+  }
+
+  var WEB_SEARCH_RE = /오늘|어제|내일|이번\s?주|이번\s?달|최신|뉴스|검색|찾아|알아봐|주가|환율|경기|시세|날짜|요일|몇\s?시|누구|언제|최근|실시간|트렌드|유행|개봉|출시/;
+  function needsWebSearch(text){ return WEB_SEARCH_RE.test(String(text || '')); }
+  function isGroundingUnsupportedError(err){
+    if(!err || !err.status) return false;
+    if(err.status === 429 && !err.quotaFailure) return true;  /* 무료 등급: 즉시 429, quota 상세 없음 = 미지원 */
+    if(err.status === 400) return true;
+    if(err.status === 404){
+      var d = String(err.detail || '') + ' ' + String(err.rawStatus || '');
+      return /google_search|grounding|search|tool|검색/i.test(d);
+    }
+    return false;
+  }
+
+  function modeFallback(text){
+    if(currentMode === 'free'){
+      return { reply: '지금은 AI 두뇌를 부르지 못해서 자유 대화를 못 하고 있어요. 설정에서 Gemini API 키와 인터넷 연결을 확인해 주세요.', card: null };
+    }
+    if(currentMode === 'kids'){
+      return { reply: '앗, 지금은 내 이야기 친구를 부르지 못했어요. 어른에게 설정에서 열쇠를 확인해 달라고 해 보자!', card: null };
+    }
+    return matchFaq(text);
+  }
+
+  function handleGeminiFailure(text, intent, extras, badge){
+    if(extras && extras.weather){
+      deliverReply(weatherSummaryText(extras.weather, text), intent, badge);
+      return;
+    }
+    var fb = modeFallback(text);
+    deliverReply(fb.reply, intent || fb.card, null);
+  }
+
+  function askGemini(text, mySeq, intent, extras){
+    extras = extras || {};
+    var key = getGeminiKey();
+    var badge = extras.badge || null;
+    if(!key){
+      setTimeout(function(){
+        if(mySeq !== askSeq) return;
+        busyThinking = false;
+        if(extras.weather){
+          aiNote.textContent = '🌤️ Open-Meteo 실시간 날씨 조회 완료 — 키가 없어 요약으로 답했어요.';
+          deliverReply(weatherSummaryText(extras.weather, text), intent, badge);
+        } else {
+          var fb0 = modeFallback(text);
+          deliverReply(fb0.reply, intent || fb0.card, null);
+        }
+      }, 420);
+      return;
+    }
+    var model = settings.model;
+    var prompt = extras.systemPrompt || buildSystemPrompt(extras.weather);
+    var allowSearch = !extras.disableSearch && !!settings.webSearch && !groundingUnsupported && needsWebSearch(text);
+    var attempt = function(searchOn){
+      return callGemini(text, key, model, prompt, {
+        history: conversation.slice(),
+        useSearch: searchOn,
+        timeoutMs: searchOn ? 22000 : 15000
+      });
+    };
+    aiNote.textContent = '⏳ Gemini에게 질문 중… (' + model + (allowSearch ? ' · 웹 검색' : '') + ')';
+    attempt(allowSearch).then(function(r){
+      return { r: r, searchOn: allowSearch };
+    }, function(err){
+      if(allowSearch && isGroundingUnsupportedError(err)){
+        groundingUnsupported = true;
+        groundingReason = (err.status || '') + (err.rawStatus ? ' ' + err.rawStatus : '');
+        updateWebSearchUI();
+        aiNote.textContent = '⚠ Google 검색 그라운딩 미지원(' + (groundingReason || '429') + ') → 웹 검색 없이 다시 답합니다.';
+        return attempt(false).then(function(r2){
+          return { r: r2, searchOn: false, searchError: err };
+        });
+      }
+      throw err;
+    }).then(function(res){
+      if(!res) return;
+      if(mySeq !== askSeq) return;
+      busyThinking = false;
+      var r = res.r;
+      var outBadges = {};
+      if(badge && badge.weather) outBadges.weather = badge.weather;
+      if(res.searchOn && r.grounded) outBadges.web = { sources: r.sources || [] };
+      if(res.searchError){
+        aiNote.textContent = '✅ 응답: Gemini ' + model + ' (' + r.ms + 'ms) · ⚠ 이 키에서는 Google 검색 그라운딩 미지원(' + (groundingReason || ('HTTP ' + (res.searchError.status || ''))) + ') → 일반 대화로 답했어요.';
+      } else {
+        aiNote.textContent = '✅ 마지막 응답: Gemini ' + model + ' (' + r.ms + 'ms' + (res.searchOn && r.grounded ? ' · 웹 검색' : '') + ')';
+      }
+      rememberTurn(text, r.text);
+      deliverReply(r.text, intent, (outBadges.weather || outBadges.web) ? outBadges : null);
+    }, function(err){
+      if(mySeq !== askSeq) return;
+      busyThinking = false;
+      var note = '⚠ Gemini 오류 → ' + (extras.weather ? '날씨 요약으로 답했어요. ' : (currentMode === 'shop' ? '내장 FAQ로 답했어요. ' : '모드 안내로 답했어요. ')) + err.message;
+      if(err.detail) note += ' · ' + err.detail;
+      aiNote.textContent = note;
+      handleGeminiFailure(text, intent, extras, badge);
+    });
+  }
+
+  function handleWeatherQuery(text, mySeq, intent){
+    var wantAir = /미세먼지|황사|대기질|공기\s?질/.test(text);
+    resolveWeatherCity(text).then(function(city){
+      if(mySeq !== askSeq) return null;
+      var target = city;
+      if(!target && lastWeather){
+        target = { name: lastWeather.city, lat: lastWeather.lat, lon: lastWeather.lon };
+      }
+      if(!target){
+        var dc = detectCity(WEATHER_DEFAULT_CITY);
+        target = dc || { name: WEATHER_DEFAULT_CITY, lat: 37.4563, lon: 126.7052 };
+      }
+      if(mySeq !== askSeq) return null;
+      aiNote.textContent = '⏳ 실시간 날씨 조회 중… (' + target.name + ')';
+      return loadWeather(target, wantAir).then(function(w){
+        if(mySeq !== askSeq) return;
+        lastWeather = { city: w.city, lat: target.lat, lon: target.lon, ts: Date.now() };
+        var badge = { weather: w.emoji + ' ' + w.city + ' 날씨 실시간' };
+        if(getGeminiKey()){
+          askGemini(text, mySeq, intent, { weather: w, badge: badge, disableSearch: true });
+        } else {
+          busyThinking = false;
+          aiNote.textContent = '🌤️ Open-Meteo 실시간 날씨 조회 완료 (' + w.city + ', ' + (w.updatedAt || '') + ') — 키가 없어 요약으로 답했어요.';
+          deliverReply(weatherSummaryText(w, text), intent, badge);
+        }
+      }, function(err){
+        if(mySeq !== askSeq) return;
+        busyThinking = false;
+        aiNote.textContent = '⚠ 날씨 조회 실패 — ' + (err && err.message ? err.message : '네트워크 오류');
+        deliverReply('지금은 실시간 날씨 정보를 불러오지 못했어요. 잠시 후 다시 물어봐 주세요.', intent, null);
+      });
+    }, function(){
+      if(mySeq !== askSeq) return;
+      busyThinking = false;
+      deliverReply('지금은 실시간 날씨 정보를 불러오지 못했어요. 잠시 후 다시 물어봐 주세요.', intent, null);
+    });
   }
 
   function handleUserText(text, source){
     text = String(text || '').replace(/\s+/g, ' ').trim();
     if(!text) return;
     var mySeq = ++askSeq;
-    var intent = detectCard(text);
+    var intent = (currentMode === 'shop') ? detectCard(text) : null;
     busyThinking = true;
     pauseAlwaysForTts();
     cancelSpeech();
     setState('thinking');
     showCaption('생각 중…');
 
-    var key = getGeminiKey();
-    if(key){
-      var prompt = getSystemPrompt();
-      aiNote.textContent = '⏳ Gemini에게 질문 중… (' + settings.model + ')';
-      callGemini(text, key, settings.model, prompt).then(function(r){
-        if(mySeq !== askSeq) return;
-        busyThinking = false;
-        aiNote.textContent = '✅ 마지막 응답: Gemini ' + settings.model + ' (' + r.ms + 'ms)';
-        deliverReply(r.text, intent);
-      }, function(err){
-        if(mySeq !== askSeq) return;
-        busyThinking = false;
-        var faq = matchFaq(text);
-        var note = '⚠ Gemini 오류 → 내장 FAQ로 답했어요. ' + err.message;
-        if(err.detail) note += ' · ' + err.detail;
-        aiNote.textContent = note;
-        deliverReply(faq.reply, intent || faq.card);
-      });
-    } else {
-      setTimeout(function(){
-        if(mySeq !== askSeq) return;
-        busyThinking = false;
-        var faq = matchFaq(text);
-        deliverReply(faq.reply, intent || faq.card);
-      }, 420);
+    if(isWeatherQuery(text)){
+      handleWeatherQuery(text, mySeq, intent);
+      return;
     }
+    askGemini(text, mySeq, intent, {});
   }
 
   /* ---------- 텍스트 대화 입력창 ---------- */
@@ -2074,30 +2619,72 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       return;
     }
     settings.geminiKey = v;
+    groundingUnsupported = false;
+    groundingReason = '';
     persist();
     updateKeyUI();
+    updateWebSearchUI();
     aiNote.textContent = '키가 저장됐어요. [연결 테스트]로 Gemini 연결을 확인해 보세요.';
   });
   btnDelKey.addEventListener('click', function(){
     settings.geminiKey = '';
+    groundingUnsupported = false;
+    groundingReason = '';
     persist();
     updateKeyUI();
+    updateWebSearchUI();
     aiNote.textContent = '저장된 키를 삭제했어요. 이제 내장 FAQ로 답합니다.';
   });
   geminiModelSel.addEventListener('change', function(){
     settings.model = geminiModelSel.value === 'gemini-2.5-flash' ? 'gemini-2.5-flash' : 'gemini-3.5-flash-lite';
+    groundingUnsupported = false;
+    groundingReason = '';
     persist();
     updateKeyUI();
+    updateWebSearchUI();
   });
   sysPromptEl.addEventListener('input', function(){
-    settings.systemPrompt = sysPromptEl.value;
+    settings[currentPromptKey()] = sysPromptEl.value;
     persist();
   });
   btnResetPrompt.addEventListener('click', function(){
-    settings.systemPrompt = DEFAULT_PROMPT;
-    sysPromptEl.value = DEFAULT_PROMPT;
+    settings[currentPromptKey()] = MODES[currentMode].defaultPrompt;
+    sysPromptEl.value = MODES[currentMode].defaultPrompt;
     persist();
-    aiNote.textContent = '기본 역할 프롬프트로 되돌렸어요.';
+    aiNote.textContent = MODES[currentMode].name + ' 모드의 기본 역할 프롬프트로 되돌렸어요.';
+  });
+  btnResetConv.addEventListener('click', function(){
+    resetConversation({ greet: true });
+    aiNote.textContent = '🧹 대화 기억을 비웠어요. 인사를 다시 시작합니다.';
+  });
+
+  function updateWebSearchUI(){
+    if(!btnToggleWebSearch) return;
+    if(groundingUnsupported){
+      btnToggleWebSearch.textContent = '🌐 실시간 웹 검색 (Google): 이 키에서 미지원';
+      btnToggleWebSearch.classList.remove('on');
+      btnToggleWebSearch.disabled = true;
+      btnToggleWebSearch.setAttribute('aria-pressed', 'false');
+      webSearchNote.className = 'note err';
+      webSearchNote.textContent = '⚠ 이 API 키에서는 Google 검색 그라운딩이 지원되지 않아요 (' + (groundingReason || '429 RESOURCE_EXHAUSTED') + ' — 무료 등급 키에서 Google 검색 미지원). 실시간 질문은 자동으로 일반 대화로 답하고, 날씨는 Open-Meteo 실시간 조회로 답해요. 유료 등급 키를 넣으면 다시 시도해요.';
+      return;
+    }
+    btnToggleWebSearch.disabled = false;
+    btnToggleWebSearch.textContent = '🌐 실시간 웹 검색 (Google): ' + (settings.webSearch ? '켜짐' : '꺼짐');
+    btnToggleWebSearch.classList.toggle('on', !!settings.webSearch);
+    btnToggleWebSearch.setAttribute('aria-pressed', settings.webSearch ? 'true' : 'false');
+    if(settings.webSearch){
+      webSearchNote.className = 'note';
+      webSearchNote.textContent = '켜짐 — 실시간 질문(오늘·최신·뉴스·환율 등)에서만 Google 검색 그라운딩을 시도합니다. 무료 등급 키처럼 지원되지 않으면 자동으로 일반 대화로 답하고, 상태를 여기에 표시해요.';
+    } else {
+      webSearchNote.className = 'note';
+      webSearchNote.textContent = '꺼짐 — 실시간 질문도 Gemini 기본 지식으로만 답해요. (날씨는 Open-Meteo 실시간 조회 유지)';
+    }
+  }
+  btnToggleWebSearch.addEventListener('click', function(){
+    settings.webSearch = !settings.webSearch;
+    persist();
+    updateWebSearchUI();
   });
   btnTestAI.addEventListener('click', function(){
     var key = geminiKeyInput.value.trim() || getGeminiKey();
@@ -2106,7 +2693,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       return;
     }
     var model = geminiModelSel.value === 'gemini-2.5-flash' ? 'gemini-2.5-flash' : 'gemini-3.5-flash-lite';
-    var prompt = sysPromptEl.value.trim() || DEFAULT_PROMPT;
+    var prompt = buildSystemPrompt(null);
     btnTestAI.disabled = true;
     aiNote.textContent = '⏳ 연결 테스트 중… (' + model + ')';
     callGemini('연결 테스트예요. "루시드매직 안내 로봇 연결 완료!"라고 짧게 인사해 주세요.', key, model, prompt, { timeoutMs: 20000 })
@@ -2178,13 +2765,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function applySettingsUI(){
     geminiModelSel.value = settings.model;
-    sysPromptEl.value = settings.systemPrompt;
+    sysPromptEl.value = getModePrompt(currentMode);
     qrUrlInput.value = settings.qrUrl;
     cardMenuEl.value = settings.cardMenu;
     cardPriceEl.value = settings.cardPrice;
     cardHoursEl.value = settings.cardHours;
     updateKeyUI();
     syncToggleButtons();
+    updateWebSearchUI();
+    updateConvUI();
     aiNote.textContent = getGeminiKey()
       ? '키 저장됨 — [연결 테스트]로 Gemini 연결을 확인할 수 있어요.'
       : '아직 테스트하지 않았어요. (키가 없으면 내장 FAQ로 답합니다)';
