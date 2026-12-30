@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>고양이 귀 미니 모니터 v1.3 · 3D 뷰어 & STL</title>
+<title>고양이 귀 미니 모니터 v1.5 · 3D 뷰어 & STL</title>
 <style>
   :root {
-    --bg: #f6f2e9;
+    --bg: #f4f1ea;
     --panel: rgba(255, 253, 248, 0.94);
     --ink: #2b2520;
     --muted: #766c61;
@@ -20,15 +20,15 @@
     position: fixed; top: 12px; left: 12px; right: 12px; z-index: 10;
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
-    padding: 10px 14px; box-shadow: 0 6px 20px rgba(43,37,32,.08); backdrop-filter: blur(8px);
+    padding: 10px 14px; box-shadow: 0 6px 20px rgba(43,37,32,.07); backdrop-filter: blur(8px);
   }
   header h1 { margin: 0; font-size: 14px; font-weight: 800; line-height: 1.2; }
   header p { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
-  .badge { font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 999px; background: #e6f6ec; color: #1f6f43; white-space: nowrap; }
+  .badge { font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 999px; background: #fff3cc; color: #8c5a00; white-space: nowrap; }
   .controls {
     position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 10;
     background: var(--panel); border: 1px solid var(--border); border-radius: 18px;
-    padding: 12px; box-shadow: 0 8px 24px rgba(43,37,32,.12); backdrop-filter: blur(8px);
+    padding: 12px; box-shadow: 0 8px 24px rgba(43,37,32,.10); backdrop-filter: blur(8px);
     display: flex; flex-direction: column; gap: 9px;
   }
   .row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 1px; }
@@ -50,10 +50,10 @@
 
 <header>
   <div>
-    <h1>🐱 고양이 귀 미니 모니터 v1.3</h1>
-    <p>상단 BOOT 홀 · 후면 USB-C 단차 리세스 · 4코너 M2 결합 + 끼움 턱</p>
+    <h1>🐱 고양이 귀 미니 모니터 v1.5</h1>
+    <p>말랑한 버터크림 베젤 · 귀 안쪽 홈 · 무간섭 BOOT 핀 · USB-C 리세스</p>
   </div>
-  <span class="badge">수정 반영</span>
+  <span class="badge">디자인 업글</span>
 </header>
 
 <div class="controls">
@@ -66,6 +66,7 @@
     <button data-mode="back">뒷뚜껑</button>
     <button data-mode="button">BOOT 버튼</button>
     <button data-mode="stand">받침대</button>
+    <button id="press-btn">👆 버튼 눌러보기</button>
   </div>
   <div class="row">
     <button class="dl" id="dl-btn">⬇ 현재 파트 STL 저장</button>
@@ -87,41 +88,41 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 
-// ===== v1.3 치수 (mm) =====
-// 좌표계(Three.js): X 좌(-)~우(+), Y 바닥(-)~천장(+), Z 뒷면(-)~앞면(+)
+// ===== v1.5 치수 (mm) — 말랑한 버터크림 레트로 TV 감성 + v1.4 무간섭 설계 =====
 const P = {
   pcbW: 31.7, pcbH: 28.1,
-  viewW: 25.0, viewH: 14.0, viewOffY: -1.2,
+  viewW: 25.0, viewH: 14.0, viewOffY: -1.0,
   m2Dx: 26.1, m2Dy: 23.0,
   c3W: 18.0, c3L: 22.5, c3T: 1.6, c3Y: -8.5,
   bootX: -2.6, bootFromBack: 9.0,
   bodyW: 46.0, bodyH: 40.0, bodyD: 34.0,
-  wall: 2.6, cornerR: 6.5,
-  backThick: 3.8,       // 뒷뚜껑 외판 총 두께 (USB-C 리세스 1.8mm 파면 포트부 2.0mm)
-  lipDepth: 3.4,        // 앞·뒤 정밀 끼움 턱 깊이
-  lipClear: 0.25,       // 끼움 공차
-  screwX: 17.5, screwY: 14.5, // 뒷뚜껑 4코너 M2 결합 나사 위치
+  wall: 2.6, cornerR: 9.0,     // 둥글고 통통한 스쿼클 외곽!
+  backThick: 3.8,              // 뒷뚜껑 두께 (리세스 1.8mm 파면 포트부 2.0mm)
+  lipDepth: 3.4, lipClear: 0.25,
+  screwX: 16.4, screwY: 13.4,  // R=9.0 둥근 코너 내부에 단단히 합쳐지는 4코너 M2
 };
 
-const zFrontOuter = P.bodyD / 2;                    // +17.0
-const zFrontInner = zFrontOuter - P.wall;           // +14.4
-const zBackOuter  = -P.bodyD / 2;                   // -17.0
-const zSeam       = zBackOuter + P.backThick;       // -13.2
-const zBackInner  = zSeam;                          // -13.2 (USB-C 플러그 접근 최단)
-const sideDepth   = zFrontInner - zSeam;            // 27.6
-const bootZ       = zBackInner + P.bootFromBack;    // -4.2
-const usbY        = P.c3Y + P.c3T + 1.6;            // -5.3
+const zFrontOuter = P.bodyD / 2;              // +17.0
+const zFrontInner = zFrontOuter - P.wall;     // +14.4
+const zBackOuter  = -P.bodyD / 2;             // -17.0
+const zSeam       = zBackOuter + P.backThick; // -13.2
+const zBackInner  = zSeam;                    // -13.2
+const sideDepth   = zFrontInner - zSeam;      // 27.6
+const bootZ       = zBackInner + P.bootFromBack; // -4.2
+const usbY        = P.c3Y + P.c3T + 1.6;      // -5.3
 
 const wrap = document.getElementById('canvas-wrap');
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#f6f2e9');
+scene.background = new THREE.Color('#f4f1ea');
 
-const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.5, 600);
-camera.position.set(66, 48, 96);
+const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.5, 600);
+camera.position.set(62, 42, 92);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 wrap.appendChild(renderer.domElement);
 
@@ -131,48 +132,51 @@ controls.dampingFactor = 0.08;
 controls.target.set(0, -1, 0);
 controls.update();
 
-// 조명
-scene.add(new THREE.AmbientLight(0xffffff, 0.72));
-const key = new THREE.DirectionalLight(0xfff8ea, 1.15);
-key.position.set(60, 90, 75);
-key.castShadow = true;
+// 부드러운 스튜디오 조명 (컨셉 렌더처럼 뽀송한 버터크림 표현!)
+scene.add(new THREE.HemisphereLight(0xfffdf6, 0xddd4c4, 1.05));
+const key = new THREE.DirectionalLight(0xfffaf0, 1.05);
+key.position.set(55, 85, 80);
 scene.add(key);
-const rim = new THREE.DirectionalLight(0xd9eaff, 0.5);
-rim.position.set(-70, 35, -65);
+const fill = new THREE.DirectionalLight(0xf6efe4, 0.45);
+fill.position.set(-60, 20, 50);
+scene.add(fill);
+const rim = new THREE.DirectionalLight(0xeef4ff, 0.55);
+rim.position.set(-55, 45, -70);
 scene.add(rim);
 
 // 바닥 그리드
-const grid = new THREE.GridHelper(160, 16, 0xd8cebc, 0xe8e0d2);
-grid.position.y = -27.5;
+const grid = new THREE.GridHelper(160, 16, 0xe2dace, 0xebe5db);
+grid.position.y = -27.2;
 scene.add(grid);
 
-// 재질
-const matYellow     = new THREE.MeshStandardMaterial({ color: 0xf7df91, roughness: 0.58, metalness: 0.02 });
-const matYellowBack = new THREE.MeshStandardMaterial({ color: 0xecc968, roughness: 0.62, metalness: 0.02 });
-const matLip        = new THREE.MeshStandardMaterial({ color: 0xdfb74f, roughness: 0.65, metalness: 0.02 });
-const matStand      = new THREE.MeshStandardMaterial({ color: 0xe6c360, roughness: 0.66, metalness: 0.02 });
-const matBtn        = new THREE.MeshStandardMaterial({ color: 0xfff8e2, roughness: 0.45, metalness: 0.02 });
-const matPcbBlue    = new THREE.MeshStandardMaterial({ color: 0x1d5ea8, roughness: 0.45 });
-const matScreen     = new THREE.MeshStandardMaterial({ color: 0x151c24, roughness: 0.18, emissive: 0x0b1622 });
-const matC3         = new THREE.MeshStandardMaterial({ color: 0x2b2736, roughness: 0.5 });
-const matMetal      = new THREE.MeshStandardMaterial({ color: 0xc2c8cf, roughness: 0.3, metalness: 0.78 });
-const matAccent     = new THREE.MeshStandardMaterial({ color: 0xd9643a, roughness: 0.4 });
-const matRail       = new THREE.MeshStandardMaterial({ color: 0xe6ca75, roughness: 0.7 });
-const matHoleDark   = new THREE.MeshStandardMaterial({ color: 0x3b332b, roughness: 0.85 });
+// 재질 (컨셉 사진과 같은 매트 버터크림!)
+const matCream     = new THREE.MeshStandardMaterial({ color: 0xfaecc0, roughness: 0.78, metalness: 0.0 });
+const matCreamBack = new THREE.MeshStandardMaterial({ color: 0xf1dfa0, roughness: 0.80, metalness: 0.0 });
+const matEarInner  = new THREE.MeshStandardMaterial({ color: 0xe6cb82, roughness: 0.85, metalness: 0.0 });
+const matLip       = new THREE.MeshStandardMaterial({ color: 0xe3c879, roughness: 0.78, metalness: 0.0 });
+const matStand     = new THREE.MeshStandardMaterial({ color: 0xeed999, roughness: 0.78, metalness: 0.0 });
+const matBtn       = new THREE.MeshStandardMaterial({ color: 0xfffef7, roughness: 0.55, metalness: 0.0 });
+const matPcbBlue   = new THREE.MeshStandardMaterial({ color: 0x1d5ea8, roughness: 0.42 });
+const matScreen    = new THREE.MeshStandardMaterial({ color: 0x141b23, roughness: 0.16, emissive: 0x0b1622 });
+const matC3        = new THREE.MeshStandardMaterial({ color: 0x2b2736, roughness: 0.5 });
+const matMetal     = new THREE.MeshStandardMaterial({ color: 0xc8ced4, roughness: 0.28, metalness: 0.8 });
+const matAccent    = new THREE.MeshStandardMaterial({ color: 0xd9643a, roughness: 0.4 });
+const matRail      = new THREE.MeshStandardMaterial({ color: 0xead591, roughness: 0.8 });
+const matHoleDark  = new THREE.MeshStandardMaterial({ color: 0x4b4036, roughness: 0.9 });
 
-// 유틸: 둥근 사각 Shape / Path
 function roundedRect(cls, w, h, r, cx = 0, cy = 0) {
   const s = new cls();
   const x = cx - w / 2, y = cy - h / 2;
-  s.moveTo(x + r, y);
-  s.lineTo(x + w - r, y);
-  s.quadraticCurveTo(x + w, y, x + w, y + r);
-  s.lineTo(x + w, y + h - r);
-  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  s.lineTo(x + r, y + h);
-  s.quadraticCurveTo(x, y + h, x, y + h - r);
-  s.lineTo(x, y + r);
-  s.quadraticCurveTo(x, y, x + r, y);
+  const rr = Math.min(r, w / 2 - 0.05, h / 2 - 0.05);
+  s.moveTo(x + rr, y);
+  s.lineTo(x + w - rr, y);
+  s.quadraticCurveTo(x + w, y, x + w, y + rr);
+  s.lineTo(x + w, y + h - rr);
+  s.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  s.lineTo(x + rr, y + h);
+  s.quadraticCurveTo(x, y + h, x, y + h - rr);
+  s.lineTo(x, y + rr);
+  s.quadraticCurveTo(x, y, x + rr, y);
   return s;
 }
 
@@ -185,55 +189,58 @@ function circleHole(cx, cy, r) {
 // ===== 1. 앞면 쉘 (front) =====
 const gFront = new THREE.Group();
 
-// 1-a. 앞면 베젤판 (화면 창 실제 타공, 정확한 X/Y/Z 정렬)
-const frontOuter = roundedRect(THREE.Shape, P.bodyW, P.bodyH, P.cornerR);
-frontOuter.holes.push(roundedRect(THREE.Path, P.viewW, P.viewH, 1.8, 0, P.viewOffY));
+// 1-a. ★ 통통하고 매끈하게 깎인 전면 베젤 (bevel 보정으로 정확한 46×40 외경 & 25×14 창!)
+const bSz = 2.0, bTh = 1.8;
+const frontOuter = roundedRect(THREE.Shape, P.bodyW - bSz * 2, P.bodyH - bSz * 2, P.cornerR - bSz);
+frontOuter.holes.push(roundedRect(THREE.Path, P.viewW + bSz * 2, P.viewH + bSz * 2, 2.2 + bSz, 0, P.viewOffY));
 const frontPlateGeo = new THREE.ExtrudeGeometry(frontOuter, {
-  depth: P.wall, bevelEnabled: false, curveSegments: 16
+  depth: P.wall,
+  bevelEnabled: true,
+  bevelSize: bSz,
+  bevelThickness: bTh,
+  bevelSegments: 8,
+  curveSegments: 24,
 });
-const frontPlate = new THREE.Mesh(frontPlateGeo, matYellow);
-frontPlate.position.z = zFrontInner; // zFrontInner(+14.4) ~ zFrontOuter(+17.0)
+const frontPlate = new THREE.Mesh(frontPlateGeo, matCream);
+// 베벨이 ±bTh 확장하므로 zFrontInner - 0.2 정도로 앞쪽 곡면과 자연스럽게 연결
+frontPlate.position.z = zFrontInner + 0.0;
 gFront.add(frontPlate);
 
-// 1-b. 측면 벽 4면 (상단 벽은 실제 BOOT 구멍 타공!)
+// 1-b. 측면 외벽 (상단·하단은 flatW=28.0mm만 채워 양쪽 각 완전히 제거!)
 const wIn = P.bodyW - P.wall * 2;
 const hIn = P.bodyH - P.wall * 2;
+const flatW = P.bodyW - P.cornerR * 2; // 28.0mm
 
 // 하단 벽
-const botWall = new THREE.Mesh(new THREE.BoxGeometry(wIn, P.wall, sideDepth), matYellow);
+const botWall = new THREE.Mesh(new THREE.BoxGeometry(flatW, P.wall, sideDepth), matCream);
 botWall.position.set(0, -P.bodyH / 2 + P.wall / 2, (zSeam + zFrontInner) / 2);
 gFront.add(botWall);
 
 // 좌/우 벽
 [-1, 1].forEach(side => {
-  const sideWall = new THREE.Mesh(new THREE.BoxGeometry(P.wall, P.bodyH - P.cornerR * 2, sideDepth), matYellow);
+  const sideWall = new THREE.Mesh(new THREE.BoxGeometry(P.wall, P.bodyH - P.cornerR * 2, sideDepth), matCream);
   sideWall.position.set(side * (P.bodyW / 2 - P.wall / 2), 0, (zSeam + zFrontInner) / 2);
   gFront.add(sideWall);
 });
 
-// 둥근 코너 필러 4개 (앞면·뒷뚜껑 외경과 정확히 일치!)
-const cornerRingShape = roundedRect(THREE.Shape, P.bodyW, P.bodyH, P.cornerR);
-cornerRingShape.holes.push(roundedRect(THREE.Path, wIn, hIn, P.cornerR - P.wall));
-// 상단 벽만 BOOT 구멍을 뚫어야 하므로 별도로 얇은 코너 라운드 + 상단 타공 판을 합침
-const topCutStart = zSeam;
+// 상단 벽 (★ 스쿼클 형태의 실제 BOOT 구멍 관통 + 양쪽 각 ZERO!)
 const topPlateShape = new THREE.Shape();
-// Shape X = 월드 X, Shape Y = -월드 Z (rotateX(-PI/2) 적용 시 X=X, Y=-Z, Extrude=+Y)
 const zMin = zSeam, zMax = zFrontInner;
-const halfTopW = wIn / 2;
+const halfTopW = flatW / 2;
 topPlateShape.moveTo(-halfTopW, -zMax);
 topPlateShape.lineTo( halfTopW, -zMax);
 topPlateShape.lineTo( halfTopW, -zMin);
 topPlateShape.lineTo(-halfTopW, -zMin);
 topPlateShape.closePath();
-// ★ 실제 상단 BOOT 버튼 관통 구멍 (지름 6.9mm)!
-topPlateShape.holes.push(circleHole(P.bootX, -bootZ, 3.45));
+// 실제 상단 버튼 홀 (7.4 × 5.6mm 스쿼클 — 컨셉 사진의 납작 둥근 캡용!)
+topPlateShape.holes.push(roundedRect(THREE.Path, 7.4, 5.6, 2.2, P.bootX, -bootZ));
 const topWallGeo = new THREE.ExtrudeGeometry(topPlateShape, { depth: P.wall, bevelEnabled: false, curveSegments: 24 });
-const topWall = new THREE.Mesh(topWallGeo, matYellow);
+const topWall = new THREE.Mesh(topWallGeo, matCream);
 topWall.rotation.x = -Math.PI / 2;
 topWall.position.y = P.bodyH / 2 - P.wall; // Y: +17.4 ~ +20.0
 gFront.add(topWall);
 
-// 둥근 4코너 외벽 연결 기둥 (상단 홀과 겹치지 않는 4모서리 호)
+// 둥근 4코너 외벽 연결 기둥 (R=9.0 부드러운 어깨선!)
 function cornerPillar(sx, sy) {
   const s = new THREE.Shape();
   const rOut = P.cornerR, rIn = P.cornerR - P.wall;
@@ -242,51 +249,74 @@ function cornerPillar(sx, sy) {
   s.absarc(0, 0, rOut, a0, a1, false);
   s.absarc(0, 0, rIn, a1, a0, true);
   s.closePath();
-  const geo = new THREE.ExtrudeGeometry(s, { depth: sideDepth, bevelEnabled: false, curveSegments: 16 });
-  const m = new THREE.Mesh(geo, matYellow);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: sideDepth, bevelEnabled: false, curveSegments: 24 });
+  const m = new THREE.Mesh(geo, matCream);
   m.position.set(sx * (P.bodyW/2 - P.cornerR), sy * (P.bodyH/2 - P.cornerR), zSeam);
   return m;
 }
 gFront.add(cornerPillar(1, 1), cornerPillar(-1, 1), cornerPillar(1, -1), cornerPillar(-1, -1));
 
-// 1-c. 앞·뒤 결합용 4코너 M2 나사 보스 (앞면 쉘 안쪽)
+// 1-c. 앞·뒤 결합용 4코너 M2 나사 보스
 [-1, 1].forEach(sx => [-1, 1].forEach(sy => {
   const bShape = new THREE.Shape();
-  bShape.absarc(0, 0, 2.7, 0, Math.PI * 2, false);
-  bShape.holes.push(circleHole(0, 0, 0.9)); // M2 셀프태핑 내경 1.8mm
+  bShape.absarc(0, 0, 2.6, 0, Math.PI * 2, false);
+  bShape.holes.push(circleHole(0, 0, 0.9));
   const bGeo = new THREE.ExtrudeGeometry(bShape, { depth: 7.5, bevelEnabled: false, curveSegments: 20 });
   const boss = new THREE.Mesh(bGeo, matRail);
   boss.position.set(sx * P.screwX, sy * P.screwY, zSeam);
   gFront.add(boss);
 }));
 
-// 고양이 귀 2개
+// 1-d. ★ 귀엽고 통통한 고양이 귀 2개 (앞면 오목한 귀 안쪽 홈 포함!)
 [-1, 1].forEach(side => {
-  const earShape = new THREE.Shape();
-  earShape.moveTo(-6, 0);
-  earShape.quadraticCurveTo(-5, 6, 0, 10.5);
-  earShape.quadraticCurveTo(5, 6, 6, 0);
-  earShape.closePath();
-  const earGeo = new THREE.ExtrudeGeometry(earShape, {
-    depth: 7.0, bevelEnabled: true, bevelThickness: 1.5, bevelSize: 1.3, bevelSegments: 4
+  const earGrp = new THREE.Group();
+  const outer = new THREE.Shape();
+  outer.moveTo(-4.8, 0);
+  outer.quadraticCurveTo(-4.6, 5.2, 0, 8.8);
+  outer.quadraticCurveTo(4.6, 5.2, 4.8, 0);
+  outer.closePath();
+  const earGeo = new THREE.ExtrudeGeometry(outer, {
+    depth: 4.8, bevelEnabled: true, bevelThickness: 1.9, bevelSize: 1.4, bevelSegments: 7, curveSegments: 20
   });
-  const ear = new THREE.Mesh(earGeo, matYellow);
-  ear.position.set(side * 12.6, P.bodyH/2 - 2.2, 2.0);
-  ear.rotation.z = side * -0.14;
-  gFront.add(ear);
+  const earMesh = new THREE.Mesh(earGeo, matCream);
+  earGrp.add(earMesh);
+
+  // 앞쪽 안쪽 귀 홈 느낌 (살짝 들어간 연한 크림)
+  const inner = new THREE.Shape();
+  inner.moveTo(-2.5, 1.0);
+  inner.quadraticCurveTo(-2.2, 4.2, 0, 6.0);
+  inner.quadraticCurveTo(2.2, 4.2, 2.5, 1.0);
+  inner.closePath();
+  const innerGeo = new THREE.ExtrudeGeometry(inner, {
+    depth: 1.0, bevelEnabled: true, bevelThickness: 0.4, bevelSize: 0.4, bevelSegments: 4
+  });
+  const innerMesh = new THREE.Mesh(innerGeo, matEarInner);
+  innerMesh.position.set(0, 0.2, 5.8);
+  earGrp.add(innerMesh);
+
+  earGrp.position.set(side * 9.8, P.bodyH/2 - 1.8, 4.0);
+  earGrp.rotation.z = side * -0.09;
+  gFront.add(earGrp);
 });
 
-// 천장 안쪽 BOOT 가이드 튜브 (X = -2.6mm, 상단 구멍 바로 아래!)
+// 1-e. ★ 무간섭 BOOT 가이드 튜브 (플랜지 아래 1.2mm 여유에서 시작!)
 const guideShape = new THREE.Shape();
 guideShape.absarc(0, 0, 3.8, 0, Math.PI * 2, false);
 guideShape.holes.push(circleHole(0, 0, 2.0));
-const guideGeo = new THREE.ExtrudeGeometry(guideShape, { depth: 14.5, bevelEnabled: false, curveSegments: 24 });
-const guide = new THREE.Mesh(guideGeo, matYellowBack);
+const guideGeo = new THREE.ExtrudeGeometry(guideShape, { depth: 11.6, bevelEnabled: false, curveSegments: 24 });
+const guide = new THREE.Mesh(guideGeo, matCreamBack);
 guide.rotation.x = Math.PI / 2;
-guide.position.set(P.bootX, P.bodyH/2 - P.wall, bootZ);
+guide.position.set(P.bootX, 14.6, bootZ); // Y: +3.0 ~ +14.6
 gFront.add(guide);
 
-// ESP32-C3 양옆 수평 지지대 레일 (버튼 누를 때 보드 휨 방지!)
+// 가이드 튜브 천장 연결 리브 2개
+[-1, 1].forEach(side => {
+  const rib = new THREE.Mesh(new THREE.BoxGeometry(1.6, 4.6, 2.2), matCreamBack);
+  rib.position.set(P.bootX + side * 4.9, 15.1, bootZ);
+  gFront.add(rib);
+});
+
+// ESP32-C3 양옆 수평 지지대 레일
 [-1, 1].forEach(side => {
   const rail = new THREE.Mesh(new THREE.BoxGeometry(2.4, 8.9, 20.5), matRail);
   rail.position.set(side * (P.c3W/2 - 1.2), -13.0, zBackInner + P.c3L/2);
@@ -305,79 +335,79 @@ scene.add(gFront);
 // ===== 2. 뒷뚜껑 (back) — USB-C 단차 리세스 + 끼움 턱 + 4코너 M2 나사홀 =====
 const gBack = new THREE.Group();
 
-// 2-a. 안쪽 2.0mm 판 (USB-C 포트 타공 + 4코너 M2 관통홀)
 const backInnerShape = roundedRect(THREE.Shape, P.bodyW, P.bodyH, P.cornerR);
 backInnerShape.holes.push(roundedRect(THREE.Path, 10.4, 4.6, 1.8, 0, usbY));
 [-1, 1].forEach(sx => [-1, 1].forEach(sy => {
-  backInnerShape.holes.push(circleHole(sx * P.screwX, sy * P.screwY, 1.15)); // M2 나사 통과 Ø2.3
+  backInnerShape.holes.push(circleHole(sx * P.screwX, sy * P.screwY, 1.15));
 }));
-const backInnerGeo = new THREE.ExtrudeGeometry(backInnerShape, {
-  depth: 2.0, bevelEnabled: false, curveSegments: 16
-});
-const backInnerMesh = new THREE.Mesh(backInnerGeo, matYellowBack);
-backInnerMesh.position.z = zSeam - 2.0; // -15.2 ~ -13.2
+const backInnerGeo = new THREE.ExtrudeGeometry(backInnerShape, { depth: 2.0, bevelEnabled: false, curveSegments: 24 });
+const backInnerMesh = new THREE.Mesh(backInnerGeo, matCreamBack);
+backInnerMesh.position.z = zSeam - 2.0;
 gBack.add(backInnerMesh);
 
-// 2-b. 바깥쪽 1.8mm 판 (★ USB-C 케이블 플러그 하우징용 15.0×9.0mm 넓은 리세스 + M2 접시머리 카운터보어!)
 const backOuterShape = roundedRect(THREE.Shape, P.bodyW, P.bodyH, P.cornerR);
 backOuterShape.holes.push(roundedRect(THREE.Path, 15.0, 9.0, 2.6, 0, usbY));
 [-1, 1].forEach(sx => [-1, 1].forEach(sy => {
-  backOuterShape.holes.push(circleHole(sx * P.screwX, sy * P.screwY, 2.2)); // M2 나사 머리 Ø4.4
+  backOuterShape.holes.push(circleHole(sx * P.screwX, sy * P.screwY, 2.2));
 }));
-const backOuterGeo = new THREE.ExtrudeGeometry(backOuterShape, {
-  depth: 1.8, bevelEnabled: false, curveSegments: 16
-});
-const backOuterMesh = new THREE.Mesh(backOuterGeo, matYellowBack);
-backOuterMesh.position.z = zBackOuter; // -17.0 ~ -15.2
+const backOuterGeo = new THREE.ExtrudeGeometry(backOuterShape, { depth: 1.8, bevelEnabled: false, curveSegments: 24 });
+const backOuterMesh = new THREE.Mesh(backOuterGeo, matCreamBack);
+backOuterMesh.position.z = zBackOuter;
 gBack.add(backOuterMesh);
 
-// 2-c. ★ 앞·뒤 정밀 끼움 턱(Alignment Lip) — 앞면 쉘 안쪽으로 3.4mm 깊게 삽입!
+// 앞·뒤 정밀 끼움 턱 (3.4mm 깊이)
 const lipW = wIn - P.lipClear * 2;
 const lipH = hIn - P.lipClear * 2;
 const lipShape = roundedRect(THREE.Shape, lipW, lipH, P.cornerR - P.wall - P.lipClear);
 lipShape.holes.push(roundedRect(THREE.Path, lipW - 3.6, lipH - 3.6, P.cornerR - P.wall - 2.0));
-const lipGeo = new THREE.ExtrudeGeometry(lipShape, {
-  depth: P.lipDepth, bevelEnabled: false, curveSegments: 16
-});
+const lipGeo = new THREE.ExtrudeGeometry(lipShape, { depth: P.lipDepth, bevelEnabled: false, curveSegments: 24 });
 const lipMesh = new THREE.Mesh(lipGeo, matLip);
-lipMesh.position.z = zSeam; // -13.2 ~ -9.8
+lipMesh.position.z = zSeam;
 gBack.add(lipMesh);
 
-// 2-d. 좌·우 스냅 걸림 돌기 4개 (끼움 턱 바깥)
+// 스냅 돌기 4개
 [-1, 1].forEach(sx => [-1, 1].forEach(sy => {
   const nub = new THREE.Mesh(new THREE.BoxGeometry(0.9, 5.0, 1.4), matLip);
-  nub.position.set(sx * (lipW/2 + 0.1), sy * 5.0, zSeam + 2.2);
+  nub.position.set(sx * (lipW/2 + 0.1), sy * 4.5, zSeam + 2.2);
   gBack.add(nub);
 }));
 
-// 하단 손톱 분리 홈 표시
-const pryNotch = new THREE.Mesh(new THREE.BoxGeometry(7.0, 1.6, 1.0), matHoleDark);
-pryNotch.position.set(0, -P.bodyH/2 + 0.8, zSeam - 0.5);
+// 하단 손톱 분리 홈
+const pryNotch = new THREE.Mesh(new THREE.BoxGeometry(7.0, 1.5, 1.0), matHoleDark);
+pryNotch.position.set(0, -P.bodyH/2 + 0.75, zSeam - 0.5);
 gBack.add(pryNotch);
 
 scene.add(gBack);
 
-// ===== 3. 긴 BOOT 버튼 캡 (button) =====
+// ===== 3. ★ 말랑 스쿼클 TOP BUTTON CAP + 무간섭 BOOT 핀 =====
 const gBtn = new THREE.Group();
-const cap = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.15, 2.8, 28), matBtn);
-cap.position.y = P.bodyH/2 + 0.8;
-const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 25.0, 20), matBtn);
-shaft.position.y = 7.6;
-const flange = new THREE.Mesh(new THREE.CylinderGeometry(4.1, 4.1, 1.2, 24), matBtn);
-flange.position.y = P.bodyH/2 - P.wall - 1.0;
-gBtn.add(cap, shaft, flange);
+// 컨셉 사진처럼 귀엽고 부드러운 납작 사각 라운드 캡 (6.6 × 4.8mm)
+const capShape = roundedRect(THREE.Shape, 5.8, 4.0, 1.6);
+const capGeo = new THREE.ExtrudeGeometry(capShape, {
+  depth: 4.0, bevelEnabled: true, bevelThickness: 0.45, bevelSize: 0.4, bevelSegments: 4, curveSegments: 16
+});
+const cap = new THREE.Mesh(capGeo, matBtn);
+cap.rotation.x = Math.PI / 2;
+cap.position.y = 21.4; // +17.0 ~ +21.8 (지붕 위 +1.8mm 돌출)
+// 빠짐 방지 플랜지 (Ø8.6, Y=+15.8 ~ +17.2 — 가이드 튜브 +14.6과 1.2mm 여유!)
+const flange = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.3, 1.4, 28), matBtn);
+flange.position.y = 16.5;
+// 수직 누름 핀 (Ø3.4, Y=-4.9 ~ +15.8 — BOOT 스위치 -5.1 대비 평소 0.2mm 유격!)
+const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 20.7, 20), matBtn);
+shaft.position.y = 5.45;
+gBtn.add(cap, flange, shaft);
 gBtn.position.set(P.bootX, 0, bootZ);
 scene.add(gBtn);
 
-// ===== 4. 받침 스탠드 (stand) =====
+// ===== 4. 말랑한 받침 스탠드 (stand) =====
 const gStand = new THREE.Group();
-const standShape = roundedRect(THREE.Shape, P.bodyW + 3, P.bodyD + 4, 5.5);
+const standShape = roundedRect(THREE.Shape, P.bodyW + 1.0, P.bodyD + 2.0, 7.5);
 const standGeo = new THREE.ExtrudeGeometry(standShape, {
-  depth: 6.5, bevelEnabled: true, bevelThickness: 1.0, bevelSize: 1.0, bevelSegments: 4
+  depth: 5.5, bevelEnabled: true, bevelThickness: 1.3, bevelSize: 1.3, bevelSegments: 6, curveSegments: 24
 });
 const standMesh = new THREE.Mesh(standGeo, matStand);
 standMesh.rotation.x = Math.PI/2;
-standMesh.position.y = -20.2;
+standMesh.position.y = -20.0;
 gStand.add(standMesh);
 scene.add(gStand);
 
@@ -387,11 +417,10 @@ const ipsPcb = new THREE.Mesh(new THREE.BoxGeometry(P.pcbW, P.pcbH, 1.6), matPcb
 ipsPcb.position.set(0, 0, zFrontInner - 4.0);
 const ipsLcd = new THREE.Mesh(new THREE.BoxGeometry(25.2, 14.5, 2.4), matScreen);
 ipsLcd.position.set(0, P.viewOffY, zFrontInner - 2.1);
-const eyeL = new THREE.Mesh(new THREE.BoxGeometry(3.8, 5.6, 0.4), new THREE.MeshBasicMaterial({ color: 0x7ef2e2 }));
-eyeL.position.set(-5.8, P.viewOffY + 0.6, zFrontInner - 0.7);
-const eyeR = new THREE.Mesh(new THREE.BoxGeometry(3.8, 5.6, 0.4), new THREE.MeshBasicMaterial({ color: 0xffb3da }));
-eyeR.position.set(5.8, P.viewOffY + 0.6, zFrontInner - 0.7);
-// 가로 ESP32-C3 SuperMini (USB-C 끝단이 뒷벽 안쪽에 딱 밀착!)
+const eyeL = new THREE.Mesh(new THREE.BoxGeometry(4.0, 6.0, 0.4), new THREE.MeshBasicMaterial({ color: 0x7ef2e2 }));
+eyeL.position.set(-5.6, P.viewOffY + 0.5, zFrontInner - 0.7);
+const eyeR = new THREE.Mesh(new THREE.BoxGeometry(4.0, 6.0, 0.4), new THREE.MeshBasicMaterial({ color: 0xffb3da }));
+eyeR.position.set(5.6, P.viewOffY + 0.5, zFrontInner - 0.7);
 const c3Board = new THREE.Mesh(new THREE.BoxGeometry(P.c3W, P.c3T, P.c3L), matC3);
 c3Board.position.set(0, P.c3Y + P.c3T/2, zBackInner + P.c3L/2);
 const usbc = new THREE.Mesh(new THREE.BoxGeometry(9.0, 3.2, 7.2), matMetal);
@@ -404,6 +433,7 @@ gParts.add(ipsPcb, ipsLcd, eyeL, eyeR, c3Board, usbc, bootSw, rstSw);
 scene.add(gParts);
 
 let currentMode = 'assembly';
+let isPressed = false;
 function setMatOpacity(mat, opacity) {
   mat.transparent = opacity < 1;
   mat.opacity = opacity;
@@ -413,11 +443,12 @@ function setMatOpacity(mat, opacity) {
 
 function setMode(mode) {
   currentMode = mode;
-  document.querySelectorAll('#view-tabs button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  document.querySelectorAll('#view-tabs button[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
   [gFront, gBack, gBtn, gStand, gParts].forEach(g => { g.visible = true; g.position.set(0, 0, 0); });
-  gBtn.position.set(P.bootX, 0, bootZ);
-  setMatOpacity(matYellow, 1);
-  setMatOpacity(matYellowBack, 1);
+  gBtn.position.set(P.bootX, isPressed ? -0.8 : 0, bootZ);
+  setMatOpacity(matCream, 1);
+  setMatOpacity(matCreamBack, 1);
+  setMatOpacity(matEarInner, 1);
   setMatOpacity(matLip, 1);
 
   if (mode === 'exploded') {
@@ -430,8 +461,9 @@ function setMode(mode) {
     controls.target.set(0, -1, 0);
     controls.update();
   } else if (mode === 'xray') {
-    setMatOpacity(matYellow, 0.25);
-    setMatOpacity(matYellowBack, 0.22);
+    setMatOpacity(matCream, 0.24);
+    setMatOpacity(matCreamBack, 0.20);
+    setMatOpacity(matEarInner, 0.22);
     setMatOpacity(matLip, 0.45);
   } else if (mode === 'front') {
     gBack.visible = gBtn.visible = gStand.visible = gParts.visible = false;
@@ -446,25 +478,38 @@ function setMode(mode) {
   }
 }
 
-document.querySelectorAll('#view-tabs button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+document.querySelectorAll('#view-tabs button[data-mode]').forEach(b => b.addEventListener('click', () => {
+  isPressed = false;
+  document.getElementById('press-btn').classList.remove('active');
+  setMode(b.dataset.mode);
+}));
+document.getElementById('press-btn').addEventListener('click', () => {
+  isPressed = !isPressed;
+  document.getElementById('press-btn').classList.toggle('active', isPressed);
+  if (currentMode === 'assembly' || currentMode === 'xray') {
+    gBtn.position.y = isPressed ? -0.8 : 0;
+  } else {
+    setMode('xray');
+    gBtn.position.y = isPressed ? -0.8 : 0;
+  }
+});
 document.getElementById('reset-cam').addEventListener('click', () => {
-  camera.position.set(66, 48, 96);
+  camera.position.set(62, 42, 92);
   controls.target.set(0, -1, 0);
   controls.update();
 });
 
-// STL 다운로드 (내부 참고용 PCB 제외, 케이스 파트만!)
 const exporter = new STLExporter();
 document.getElementById('dl-btn').addEventListener('click', () => {
   let target, name;
-  if (currentMode === 'front') { target = gFront; name = 'cat_monitor_v13_front.stl'; }
-  else if (currentMode === 'back') { target = gBack; name = 'cat_monitor_v13_back.stl'; }
-  else if (currentMode === 'button') { target = gBtn; name = 'cat_monitor_v13_boot_button.stl'; }
-  else if (currentMode === 'stand') { target = gStand; name = 'cat_monitor_v13_stand.stl'; }
+  if (currentMode === 'front') { target = gFront; name = 'cat_monitor_v15_front.stl'; }
+  else if (currentMode === 'back') { target = gBack; name = 'cat_monitor_v15_back.stl'; }
+  else if (currentMode === 'button') { target = gBtn; name = 'cat_monitor_v15_boot_button.stl'; }
+  else if (currentMode === 'stand') { target = gStand; name = 'cat_monitor_v15_stand.stl'; }
   else {
     const grp = new THREE.Group();
     grp.add(gFront.clone(), gBack.clone(), gBtn.clone(), gStand.clone());
-    target = grp; name = 'cat_monitor_v13_full_case.stl';
+    target = grp; name = 'cat_monitor_v15_full_case.stl';
   }
   const res = exporter.parse(target, { binary: true });
   const blob = new Blob([res], { type: 'application/octet-stream' });
