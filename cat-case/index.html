@@ -104,7 +104,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#f6f2e9');
 
 const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.5, 600);
-camera.position.set(58, 42, 82);
+camera.position.set(68, 48, 102);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -298,8 +298,8 @@ function setMode(mode) {
   // 초기화
   [gFront, gBack, gBtn, gStand, gParts].forEach(g => { g.visible = true; g.position.set(0, 0, 0); });
   gBtn.position.set(P.bootX, 0, bootZ);
-  matYellow.transparent = false; matYellow.opacity = 1;
-  matYellowBack.transparent = false; matYellowBack.opacity = 1;
+  matYellow.transparent = false; matYellow.opacity = 1; matYellow.depthWrite = true; matYellow.needsUpdate = true;
+  matYellowBack.transparent = false; matYellowBack.opacity = 1; matYellowBack.depthWrite = true; matYellowBack.needsUpdate = true;
 
   if (mode === 'exploded') {
     gFront.position.z = 22;
@@ -307,8 +307,8 @@ function setMode(mode) {
     gBtn.position.y = 18;
     gStand.position.y = -12;
   } else if (mode === 'xray') {
-    matYellow.transparent = true; matYellow.opacity = 0.28;
-    matYellowBack.transparent = true; matYellowBack.opacity = 0.22;
+    matYellow.transparent = true; matYellow.opacity = 0.25; matYellow.depthWrite = false; matYellow.needsUpdate = true;
+    matYellowBack.transparent = true; matYellowBack.opacity = 0.20; matYellowBack.depthWrite = false; matYellowBack.needsUpdate = true;
   } else if (mode === 'front') {
     gBack.visible = gBtn.visible = gStand.visible = gParts.visible = false;
   } else if (mode === 'back') {
@@ -324,7 +324,7 @@ function setMode(mode) {
 
 document.querySelectorAll('#view-tabs button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
 document.getElementById('reset-cam').addEventListener('click', () => {
-  camera.position.set(58, 42, 82);
+  camera.position.set(68, 48, 102);
   controls.target.set(0, -1, 0);
   controls.update();
 });
