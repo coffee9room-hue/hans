@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>홍석윤 매직</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #ffffff; overflow: hidden; overscroll-behavior: none; }
+  body { position: fixed; inset: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+
+  /* ---------- 마술사 가이드 3단계: body[data-guide="subtle" | "practice" | "hidden"] ---------- */
+  #guide { position: fixed; left: 0; right: 0; bottom: 0; height: 45%; visibility: hidden; opacity: 0; pointer-events: none; }
+
+  /* ① 은은한 가이드(기본): 모양 스와이프 전에는 완전히 안 보이고, 스와이프 뒤에만 하단 45%에 극저대비 점 격자+희미한 라벨.
+        difference 합성이라 흰 배경(옷·배경)에서는 살짝 어둡게, 검은 옷 위에서는 살짝 밝게만 떠서 관객 눈엔 안 띄고 엄지 위치만 보입니다. */
+  body[data-guide="subtle"] #guide { visibility: visible; mix-blend-mode: difference; opacity: var(--guide-op, .18); transition: opacity .14s linear; }
+  body[data-guide="subtle"] #guide.inactive { opacity: 0; }
+  body[data-guide="subtle"] #swipeHint { display: none; }
+
+  /* ② 연습 모드: 기존 뚜렷한 4×4 가이드 */
+  body[data-guide="practice"] #guide { visibility: visible; opacity: 1; transition: opacity .16s ease; }
+  body[data-guide="practice"] #guide.inactive #grid { opacity: .34; }
+
+  /* ③ 완전 투명: 아무것도 안 보임(기존 공연 모드) */
+  body[data-guide="hidden"] #guide { visibility: hidden; opacity: 0; }
+
+  #grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr);
+          gap: 6px; padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
+  .cell { display: flex; align-items: center; justify-content: center; border: 1.5px dashed rgba(255,255,255,.8); border-radius: 12px;
+          background: rgba(18,18,24,.15); color: #fff; font: 800 clamp(17px, 5.4vw, 32px)/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+          text-shadow: 0 1px 3px rgba(0,0,0,.85); }
+  /* 이미 누른 숫자는 채우지 않고 '옅은 테두리만' 남겨 "내가 7을 눌렀지"를 즉시 알 수 있게 */
+  .cell.sel { background: rgba(255,214,90,.24); border-style: solid; border-width: 2px; border-color: #ffe08a; color: #fff3c4; text-shadow: 0 1px 3px rgba(0,0,0,.85); }
+  .cell.cancel, .cell.confirm { font-size: clamp(14px, 4.3vw, 26px); letter-spacing: -.02em; }
+  .cell.cancel { border-color: rgba(255,160,160,.85); }
+  .cell.confirm.ready { background: rgba(110,235,150,.30); border-style: solid; border-width: 2px; border-color: #8ef2b0; color: #d6ffe4; text-shadow: 0 1px 3px rgba(0,0,0,.85); }
+  body[data-guide="practice"] .cell.tapped { animation: practiceTap .25s ease-out 1; }
+  @keyframes practiceTap { from { background: rgba(255,255,255,.62); } to { background: rgba(18,18,24,.15); } }
+
+  /* ① 은은한 가이드 전용 스타일: 작은 점 + 희미한 라벨, 배경과 섞이는 극저대비 */
+  body[data-guide="subtle"] .cell { flex-direction: column; gap: 5px; border: 0; background: transparent; color: #adadad;
+          font: 600 11px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: .05em; text-shadow: none; }
+  body[data-guide="subtle"] .cell::before { content: ""; display: block; width: 4px; height: 4px; border-radius: 50%; background: #bdbdbd; }
+  body[data-guide="subtle"] .cell.cancel, body[data-guide="subtle"] .cell.confirm { font-size: 10.5px; letter-spacing: .02em; }
+  body[data-guide="subtle"] .cell.sel { background: transparent; border: 0; box-shadow: inset 0 0 0 1px #f2f2f2; color: #f5f5f5; text-shadow: none; }
+  body[data-guide="subtle"] .cell.sel::before { width: 7px; height: 7px; background: transparent; box-shadow: inset 0 0 0 1.5px #f7f7f7; }
+  body[data-guide="subtle"] .cell.confirm.ready { background: transparent; border: 0; box-shadow: none; color: #f0f0f0; text-shadow: none; }
+  body[data-guide="subtle"] .cell.confirm.ready::before { width: 6px; height: 6px; background: #f7f7f7; }
+  body[data-guide="subtle"] .cell.tapped { animation: subtleTap .25s ease-out 1; }
+  @keyframes subtleTap { from { background: rgba(255,255,255,.62); } to { background: transparent; } }
+
+  #swipeHint { position: absolute; left: 50%; top: -46px; transform: translateX(-50%); white-space: nowrap; padding: 6px 14px; border-radius: 999px;
+               background: rgba(15,15,20,.68); color: #fff; opacity: .95;
+               font: 800 clamp(15px, 4.4vw, 26px)/1.1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+               letter-spacing: .04em; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+
+  #info { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translateX(-50%);
+          max-width: 88vw; padding: 7px 12px; border-radius: 999px; background: rgba(15,15,20,.72); color: #fff;
+          font: 600 12.5px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: none; text-align: center; pointer-events: none; white-space: normal; word-break: keep-all; }
+  body[data-guide="practice"] #info { display: block; }
+
+  #loupe { position: fixed; right: 10px; top: calc(env(safe-area-inset-top, 0px) + 86px); width: 128px; height: 128px;
+           border-radius: 16px; box-shadow: 0 4px 18px rgba(0,0,0,.45); display: none; background: #1a1410; pointer-events: none; }
+  body[data-guide="practice"] #loupe { display: block; }
+
+  /* ---------- 초미세 시각 피드백: 우하단 7px 상태 점 (관객 눈엔 티 0, 마술사 눈엔 100) ---------- */
+  body[data-guide="subtle"] { --dot-peak: .95; }
+  body[data-guide="practice"] { --dot-peak: 1; }
+  body[data-guide="hidden"] { --dot-peak: .32; }
+  #dot { position: fixed; right: 9px; bottom: calc(env(safe-area-inset-bottom, 0px) + 9px); width: 7px; height: 7px; border-radius: 50%;
+         background: #101014; opacity: 0; pointer-events: none; z-index: 5; }
+  /* 은은 모드: 스와이프 전엔 깨끗(점도 꺼짐), 스와이프 뒤 가이드가 켜져 있는 동안만 아주 옅게 켜짐 */
+  body[data-guide="subtle"] #guide:not(.inactive) ~ #dot.idle { opacity: .20; }
+  body[data-guide="practice"] #dot.idle { opacity: .42; }
+  #dot.k-dark { background: #0d0d11; }
+  #dot.k-red { background: #9c3547; }
+  #dot.k-rank { background: #ffffff; box-shadow: 0 0 0 1.5px rgba(20,20,26,.38); }
+  #dot.k-ok { background: #2fcf6a; box-shadow: 0 0 4px rgba(47,207,106,.65); }
+  #dot.k-fail { background: #ff9a2e; box-shadow: 0 0 4px rgba(255,154,46,.65); }
+  #dot.flash { opacity: var(--dot-peak); }
+  #dot.blink1 { animation: dotBlink1 .44s ease-out 1 both; }
+  #dot.blink3 { animation: dotBlink3 .9s linear 1 both; }
+  @keyframes dotBlink1 { 0% { opacity: 0; } 30% { opacity: var(--dot-peak); } 100% { opacity: 0; } }
+  @keyframes dotBlink3 { 0% { opacity: 0; } 8% { opacity: var(--dot-peak); } 24% { opacity: 0; } 38% { opacity: var(--dot-peak); } 54% { opacity: 0; } 68% { opacity: var(--dot-peak); } 84% { opacity: 0; } 100% { opacity: 0; } }
+
+  /* ---------- 초미세 텍스트: ♥7? → 확정 후 ♥7✓, 2초 뒤 자동 페이드아웃 (은은/연습 모드 전용) ---------- */
+  #micro { position: fixed; left: 12px; top: calc(env(safe-area-inset-top, 0px) + 80px); white-space: nowrap;
+           font: 600 10.5px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: .04em;
+           color: #808080; opacity: 0; transition: opacity .3s ease; pointer-events: none; z-index: 5; }
+  body[data-guide="subtle"] #micro { mix-blend-mode: difference; }
+  body[data-guide="subtle"] #micro.show { opacity: .32; }
+  body[data-guide="practice"] #micro { color: #fff; background: rgba(15,15,20,.6); padding: 4px 7px; border-radius: 6px; }
+  body[data-guide="practice"] #micro.show { opacity: .88; }
+  body[data-guide="hidden"] #micro { display: none; }
+
+  /* ---------- 숨은 QR 오버레이 (우상단 2연속 탭) ---------- */
+  #qrOverlay { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+               background: rgba(10,10,14,.94); color: #fff; padding: 20px; box-sizing: border-box; text-align: center; z-index: 10;
+               font: 500 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #qrOverlay.open { display: flex; }
+  #qrOverlay h2 { margin: 0; font-size: 17px; font-weight: 700; opacity: .9; }
+  #qrBox { background: #fff; padding: 12px; border-radius: 14px; line-height: 0; }
+  #qrBox svg, #qrBox img { width: min(62vw, 300px); height: auto; display: block; }
+  #qrRoom { font: 800 30px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .18em; }
+  #qrUrl { font-size: 11.5px; opacity: .7; word-break: break-all; max-width: 90vw; }
+  #qrStatus { font-size: 13px; opacity: .85; }
+  #qrOverlay .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #qrOverlay button { appearance: none; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.10); color: #fff;
+                      font: 600 14px/1 system-ui, sans-serif; padding: 11px 14px; border-radius: 10px; }
+  #qrOverlay button.primary { background: #ffd65a; color: #16161c; border-color: transparent; }
+  #qrOverlay a { color: #ffd65a; font-size: 12.5px; word-break: break-all; }
+</style>
+</head>
+<body data-guide="subtle">
+<canvas id="stage" aria-label="홍석윤 마술사"></canvas>
+
+<div id="guide" class="inactive" aria-hidden="true">
+  <div id="swipeHint">↑♠&nbsp;&nbsp;→♥&nbsp;&nbsp;↓♦&nbsp;&nbsp;←♣</div>
+  <div id="grid"></div>
+</div>
+
+<div id="info"></div>
+<canvas id="loupe" width="300" height="300"></canvas>
+<div id="micro" aria-hidden="true"></div>
+<div id="dot" class="idle" aria-hidden="true"></div>
+
+<div id="qrOverlay">
+  <h2>관객용 QR · 이 화면은 우상단 2연속 탭으로 엽니다</h2>
+  <div id="qrBox"></div>
+  <div id="qrRoom">------</div>
+  <div id="qrUrl"></div>
+  <div id="qrStatus">연결 중…</div>
+  <div class="row">
+    <button id="btnClear">관객 화면 지우기</button>
+    <button id="btnResend">마지막 카드 다시 보내기</button>
+    <button id="btnNewRoom">새 방 QR 화면</button>
+    <button id="btnClose" class="primary">닫기</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="js/cardart.js"></script>
+<script src="js/eyecomposite.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/radio.js"></script>
+<script src="js/magician.js"></script>
+</body>
+</html>
