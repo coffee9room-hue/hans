@@ -61,6 +61,15 @@
   #clearBtn:active{background:rgba(255,90,90,.4)}
   body[data-mode="draw"] #clearBtn{display:inline-flex}
 
+  /* ---- card mode gesture chip (only in 🃏 카드 mode) ---- */
+  #cardRow{display:none}
+  body[data-mode="card"] #cardRow{display:flex}
+  #cardTip{font-size:10.5px;line-height:1.2;font-weight:700;color:var(--accent);background:rgba(255,255,255,.075);
+    border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:4px 10px;white-space:nowrap;letter-spacing:-.2px;
+    text-shadow:0 1px 4px rgba(0,0,0,.55)}
+  body.ui-hidden #cardRow{opacity:0}
+  body[data-mode="card"] #statusChip{top:calc(env(safe-area-inset-top) + 170px)}
+
   /* ---- action row: camera flip / photo / record ---- */
   #actSeg button{display:inline-flex;align-items:center;gap:4px;padding:7px 10px;font-size:12px;font-variant-numeric:tabular-nums}
   #actSeg button:active{background:rgba(255,255,255,.22)}
@@ -150,6 +159,9 @@
         <button id="photoBtn" type="button" title="사진 저장 (PNG)" aria-label="사진 저장">📸 사진</button>
         <button id="recBtn" type="button" title="영상 녹화" aria-label="영상 녹화">🔴 녹화</button>
       </div>
+    </div>
+    <div class="row sub" id="cardRow" aria-hidden="true">
+      <div id="cardTip">🤏 핀치=1장 뽑기 · ✊→✋=부채 쫙! · 더블탭=부채</div>
     </div>
   </div>
 </div>
@@ -275,7 +287,7 @@ const S = {
   mode: 'spark', theme: 'gold', bg: 'camera', facing: 'user',   // facing: 'user' = 전면(selfie mirror) / 'environment' = 후면(unmirrored)
   W: 1, H: 1, dpr: 1,
   pointerMode: false,
-  stats: { frames:0, detects:0, bursts:0, orbs:0, cards:0, clears:0 }
+  stats: { frames:0, detects:0, bursts:0, orbs:0, cards:0, clears:0, fans:0, singles:0, lastFanSize:0 }
 };
 let lastResult = null;
 
@@ -484,14 +496,23 @@ function updateOrbs(dt){
   }
 }
 
-/* ---------------- playing cards ---------------- */
-const CARD_W = 360, CARD_H = 504;
+/* ---------------- playing cards (card manipulation) ---------------- */
+const CARD_W = 360, CARD_H = 504, CARD_ASPECT = CARD_H / CARD_W;
 const RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
-const MAX_CARDS = 7;
+const MAX_CARDS = 12;                    // screen cap: oldest flying cards drop out first
+const PROD_DUR = 0.14;                   // backpalm single production snap (s)
+const FAN_DELAY = 0.04;                  // stagger between fan cards (s)
+const FAN_MIN = 5, FAN_MAX = 7;
+const FAN_HALF = 36 * Math.PI / 180;     // -36° ~ +36° split fan
 const cards = [];
+const fanGroups = new Map();             // owner -> { id, x, y, ang, born, pointer, scatterAt }
 const cardCache = new Map();
 let deck = [], deckPos = 0;
 
+function cardSize(){
+  const w = Math.max(130, Math.min(240, Math.min(S.W, S.H) * 0.30));
+  return { w, h: w * CARD_ASPECT };
+}
 function resetDeck(){
   deck = [];
   for(let i = 0; i < 52; i++) deck.push(i);
@@ -607,48 +628,343 @@ function getCard(idx){
   cardCache.set(idx, c);
   return c;
 }
-function spawnCard(x, y, owner){
-  let idx = -1;
-  if(cards.length >= MAX_CARDS){
-    idx = cards.findIndex(c => !c.held);
-    if(idx >= 0) cards.splice(idx, 1);
-    else return null;
+/* ---------- card back (classic diamond / gold pattern) + coating shine ---------- */
+function drawStar4(g, rLong, rShort){
+  g.beginPath();
+  for(let i = 0; i < 8; i++){
+    const a = i * Math.PI / 4 - Math.PI / 2;
+    const r = (i % 2 === 0) ? rLong : rShort;
+    const x = Math.cos(a) * r, y = Math.sin(a) * r;
+    if(i === 0) g.moveTo(x, y); else g.lineTo(x, y);
   }
-  const c = {
-    idx: nextCardIdx(), x, y, tx:x, ty:y, trot:0, rot:0, rotVel:0,
-    vxS:0, vyS:0, vx:0, vy:0, vrot:0, scale:0.01, age:0, life:0, alpha:1,
-    held:true, owner: owner || 'p', pointer:false
-  };
-  cards.push(c);
-  S.stats.cards++;
-  // spawn sparkle
-  for(let i = 0; i < 14; i++){
-    const a = Math.random()*TAU, sp = 80 + Math.random()*260;
-    spawnParticle(x + (Math.random()-0.5)*50, y + (Math.random()-0.5)*70,
-      Math.cos(a)*sp, Math.sin(a)*sp, 0.3 + Math.random()*0.4, 8 + Math.random()*14, pickSprite(), 2.4, 20);
+  g.closePath(); g.fill();
+}
+let cardBackCache = null;
+function getCardBack(){
+  if(cardBackCache) return cardBackCache;
+  const c = document.createElement('canvas'); c.width = CARD_W; c.height = CARD_H;
+  const g = c.getContext('2d');
+  roundRect(g, 2, 2, CARD_W-4, CARD_H-4, 30); g.save(); g.clip();
+  const bg = g.createLinearGradient(0, 0, CARD_W, CARD_H);
+  bg.addColorStop(0, '#1d2d70'); bg.addColorStop(0.5, '#131d4d'); bg.addColorStop(1, '#0a1233');
+  g.fillStyle = bg; g.fillRect(0, 0, CARD_W, CARD_H);
+  // classic gold diamond lattice
+  const sp = 52;
+  g.lineWidth = 3.5; g.strokeStyle = 'rgba(228,188,88,0.40)';
+  for(let i = -CARD_H; i < CARD_W + CARD_H; i += sp){
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i + CARD_H, CARD_H); g.stroke();
+    g.beginPath(); g.moveTo(i + CARD_H, 0); g.lineTo(i, CARD_H); g.stroke();
   }
-  rings.push({ x, y, maxR: 120, age: 0, life: 0.3, w: 3, role:'hot' });
+  g.lineWidth = 1.4; g.strokeStyle = 'rgba(228,188,88,0.20)';
+  for(let i = -CARD_H + sp/2; i < CARD_W + CARD_H; i += sp){
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i + CARD_H, CARD_H); g.stroke();
+    g.beginPath(); g.moveTo(i + CARD_H, 0); g.lineTo(i, CARD_H); g.stroke();
+  }
+  // soft centre vignette so the medallion reads clearly
+  const mg = g.createRadialGradient(CARD_W/2, CARD_H/2, 10, CARD_W/2, CARD_H/2, 190);
+  mg.addColorStop(0, 'rgba(9,15,40,0.94)'); mg.addColorStop(0.62, 'rgba(9,15,40,0.74)'); mg.addColorStop(1, 'rgba(9,15,40,0)');
+  g.fillStyle = mg; g.fillRect(0, 0, CARD_W, CARD_H);
+  // edge light / shade (coating feel)
+  const eg = g.createLinearGradient(0, 0, CARD_W, CARD_H);
+  eg.addColorStop(0, 'rgba(255,255,255,0.18)'); eg.addColorStop(0.35, 'rgba(255,255,255,0)'); eg.addColorStop(1, 'rgba(0,0,0,0.30)');
+  g.fillStyle = eg; g.fillRect(0, 0, CARD_W, CARD_H);
+  g.restore();
+  // double gold frame
+  g.strokeStyle = '#e9c65e'; g.lineWidth = 7; roundRect(g, 12, 12, CARD_W-24, CARD_H-24, 22); g.stroke();
+  g.strokeStyle = 'rgba(255,239,180,0.85)'; g.lineWidth = 2; roundRect(g, 26, 26, CARD_W-52, CARD_H-52, 14); g.stroke();
+  // centre diamond medallion
+  const cx = CARD_W/2, cy = CARD_H/2;
+  g.save(); g.translate(cx, cy); g.rotate(Math.PI/4);
+  roundRect(g, -76, -76, 152, 152, 14);
+  g.fillStyle = '#0b1438'; g.fill();
+  g.strokeStyle = '#e9c65e'; g.lineWidth = 7; g.stroke();
+  roundRect(g, -56, -56, 112, 112, 8);
+  g.strokeStyle = 'rgba(255,239,180,0.8)'; g.lineWidth = 2.5; g.stroke();
+  g.restore();
+  g.save(); g.translate(cx, cy);
+  g.fillStyle = '#e9c65e'; drawStar4(g, 48, 13);
+  g.fillStyle = '#fff7d6'; drawStar4(g, 25, 7);
+  g.restore();
+  cardBackCache = c;
   return c;
 }
+let shineCache = null;
+function getShine(){
+  if(shineCache) return shineCache;
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 128, 0);
+  grd.addColorStop(0, 'rgba(255,255,255,0)');
+  grd.addColorStop(0.40, 'rgba(255,250,230,0.32)');
+  grd.addColorStop(0.5, 'rgba(255,255,255,0.85)');
+  grd.addColorStop(0.60, 'rgba(255,250,230,0.32)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 128, 256);
+  shineCache = c; return c;
+}
+
+/* ---------- card objects: production → held → flying ---------- */
+let fanSeq = 0, pointerFanSeq = 0;
+
+function pruneCardsForNew(){
+  if(cards.length < MAX_CARDS) return true;
+  // drop the oldest flying card first (it has faded the most), otherwise the oldest held one
+  let pick = -1, best = -1;
+  for(let i = 0; i < cards.length; i++){
+    const c = cards[i];
+    if(c.phase === 'fly' && c.life > best){ best = c.life; pick = i; }
+  }
+  if(pick < 0){
+    let oldest = -1;
+    for(let i = 0; i < cards.length; i++){ if(cards[i].age > oldest){ oldest = cards[i].age; pick = i; } }
+  }
+  if(pick >= 0) cards.splice(pick, 1);
+  return cards.length < MAX_CARDS;
+}
+function setProdArc(c, mag, side){
+  const dx = c.tx - c.x0, dy = c.ty - c.y0;
+  const d = Math.hypot(dx, dy) || 1;
+  const s = side == null ? 1 : side;
+  c.arcX = (-dy / d) * mag * s;
+  c.arcY = (dx / d) * mag * s;
+}
+function spawnCard(x, y, owner, opt){
+  opt = opt || {};
+  if(!pruneCardsForNew()) return null;
+  const c = {
+    idx: nextCardIdx(),
+    owner: owner || 'p',
+    pointer: !!opt.pointer,
+    fan: !!opt.fan,
+    fanId: opt.fanId == null ? 0 : opt.fanId,
+    spread: opt.spread || 0,
+    x0: opt.x0 == null ? x : opt.x0,
+    y0: opt.y0 == null ? y : opt.y0,
+    arcX: 0, arcY: 0,
+    x, y, tx: x, ty: y,
+    rot: opt.rot || 0, trot: opt.trot == null ? (opt.rot || 0) : opt.trot,
+    rotVel: 0, vxS: 0, vyS: 0, vx: 0, vy: 0, vrot: 0,
+    spinIn: opt.spinIn || 0,
+    delay: opt.delay || 0,
+    prodDur: opt.prodDur || PROD_DUR,
+    flip: Math.PI, flipVel: 0, face: 'back',
+    scale: 0.42, age: 0, life: 0, alpha: 0,
+    phase: 'prod', held: true,
+    cascadeT: null, cascadeV: null, pendingFly: null,
+    shineSeed: Math.random()
+  };
+  if(opt.arcMag) setProdArc(c, opt.arcMag, opt.arcSide);
+  cards.push(c);
+  S.stats.cards++;
+  return c;
+}
+// Backpalm single production: from behind the palm/below → snaps out to the fingertips (0.14s, back→front 3D flip)
+function spawnSingleCard(mx, my, dirx, diry, hs, owner, opt){
+  opt = opt || {};
+  const sz = cardSize();
+  const x0 = opt.x0 == null ? mx - dirx * hs * 0.85 : opt.x0;
+  const y0 = opt.y0 == null ? my - diry * hs * 0.85 : opt.y0;
+  const rot = opt.rot == null ? 0 : opt.rot;
+  const c = spawnCard(mx, my, owner, {
+    x0, y0, rot, trot: rot, spinIn: 0.42, arcMag: sz.h * 0.20, arcSide: opt.arcSide == null ? 1 : opt.arcSide,
+    pointer: !!opt.pointer, prodDur: PROD_DUR
+  });
+  if(!c) return null;
+  // fingertip flash + fine gold dust
+  flashes.push({ x: mx, y: my, size: 118, age: 0, life: 0.24 });
+  rings.push({ x: mx, y: my, maxR: 86, age: 0, life: 0.26, w: 2.5, role: 'hot' });
+  for(let i = 0; i < 14; i++){
+    const a = Math.random() * TAU, sp = 90 + Math.random() * 300;
+    spawnParticle(mx + (Math.random()-0.5)*24, my + (Math.random()-0.5)*24,
+      Math.cos(a)*sp, Math.sin(a)*sp - 40, 0.28 + Math.random()*0.38,
+      4 + Math.random()*8, pickSprite(), 2.6, 90);
+  }
+  S.stats.singles = (S.stats.singles || 0) + 1;
+  return c;
+}
+// Split fan production: 5~7 cards burst out in a -36°~+36° fan with a 0.04s stagger
+function spawnFan(ax, ay, ang, owner, isPointer){
+  scatterCards(owner, { speed: 600, stagger: 0.035 });
+  for(const [o, g] of Array.from(fanGroups)){ if(g.owner === owner) fanGroups.delete(o); }
+  const n = FAN_MIN + Math.floor(Math.random() * (FAN_MAX - FAN_MIN + 1));
+  const sz = cardSize();
+  const r = sz.h * 0.36;
+  const now = performance.now();
+  const g = { id: ++fanSeq, owner, x: ax, y: ay, ang, born: now, pointer: !!isPointer, scatterAt: now + 2600 };
+  fanGroups.set(owner, g);
+  for(let i = 0; i < n; i++){
+    const spread = n > 1 ? (-FAN_HALF + (2 * FAN_HALF) * i / (n - 1)) : 0;
+    const rot = ang + spread;
+    const tx = ax + Math.sin(rot) * r, ty = ay - Math.cos(rot) * r;
+    const x0 = ax + Math.sin(rot) * r * 0.10, y0 = ay - Math.cos(rot) * r * 0.10 + sz.h * 0.12;
+    const c = spawnCard(tx, ty, owner, {
+      fan: true, fanId: g.id, spread, pointer: !!isPointer,
+      delay: i * FAN_DELAY, prodDur: PROD_DUR,
+      rot, trot: rot, spinIn: spread * 0.9, x0, y0
+    });
+    if(c) setProdArc(c, sz.h * 0.10, spread >= 0 ? 1 : -1);
+  }
+  S.stats.fans = (S.stats.fans || 0) + 1;
+  S.stats.lastFanSize = n;
+  return g;
+}
+function handFan(tr, now){
+  const owner = 'h' + tr.id;
+  const dirx = Math.cos(tr.angle), diry = Math.sin(tr.angle);
+  const hs = tr.handSize;
+  const gx = tr.palm.x + dirx * hs * 0.28;
+  const gy = tr.palm.y + diry * hs * 0.28;
+  tr.lastFan = now;
+  const g = spawnFan(gx, gy, tr.angle + Math.PI / 2, owner, false);
+  // fingertip flash + rising golden sparks
+  const fx = (tr.tips[1].x + tr.tips[2].x + tr.tips[3].x) / 3;
+  const fy = (tr.tips[1].y + tr.tips[2].y + tr.tips[3].y) / 3;
+  flashes.push({ x: fx, y: fy, size: 150, age: 0, life: 0.28 });
+  rings.push({ x: gx, y: gy, maxR: 150, age: 0, life: 0.34, w: 3, role: 'hot' });
+  for(let i = 0; i < 18; i++){
+    const a = -Math.PI/2 + (Math.random()-0.5) * 2.0, sp = 120 + Math.random()*380;
+    spawnParticle(gx, gy, Math.cos(a)*sp, Math.sin(a)*sp, 0.3 + Math.random()*0.4,
+      4 + Math.random()*8, pickSprite(), 2.4, 60);
+  }
+  return g;
+}
+function spawnPointerFan(x, y){
+  // a double tap / rapid tap flutters the previous fan away, then a new split fan rises
+  for(const [o, g] of Array.from(fanGroups)){ if(g.pointer){ scatterCards(o, { speed: 620, stagger: 0.03 }); fanGroups.delete(o); } }
+  const owners = new Set();
+  for(const c of cards) if(c.pointer && c.phase !== 'fly' && c.cascadeT == null) owners.add(c.owner);
+  for(const o of owners) scatterCards(o, { speed: 560, stagger: 0.02 });
+  const sz = cardSize();
+  const owner = 'pf' + (++pointerFanSeq);
+  const ang = (Math.random() - 0.5) * 0.10;
+  const g = spawnFan(x, y + sz.h * 0.22, ang, owner, true);
+  flashes.push({ x, y: y + sz.h * 0.05, size: 150, age: 0, life: 0.28 });
+  rings.push({ x, y: y + sz.h * 0.16, maxR: 160, age: 0, life: 0.36, w: 3, role: 'hot' });
+  for(let i = 0; i < 16; i++){
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.0, sp = 120 + Math.random() * 380;
+    spawnParticle(x, y + sz.h * 0.16, Math.cos(a) * sp, Math.sin(a) * sp, 0.3 + Math.random() * 0.4,
+      4 + Math.random() * 8, pickSprite(), 2.4, 60);
+  }
+  return g;
+}
+// Card cascade / scatter: held cards of one owner flutter away one after another
+function scatterCards(owner, opts){
+  opts = opts || {};
+  const list = [];
+  for(const c of cards){
+    if(c.owner === owner && c.phase !== 'fly' && c.cascadeT == null && !c.pendingFly) list.push(c);
+  }
+  list.sort((a, b) => a.spread - b.spread);
+  const n = list.length;
+  const stagger = opts.stagger == null ? 0.045 : opts.stagger;
+  for(let i = 0; i < n; i++){
+    const c = list[i];
+    const ux = Math.sin(c.rot), uy = -Math.cos(c.rot);            // along the card axis, away from the grip
+    const side = n > 1 ? (i - (n - 1) / 2) / Math.max(0.5, (n - 1) / 2) : (Math.random() < 0.5 ? -1 : 1);
+    const spd = (opts.speed || 620) * (0.85 + Math.random() * 0.45);
+    const vx = ux * spd + (-uy) * side * 420 + (opts.vx || 0) * 0.5;
+    const vy = uy * spd + (ux) * side * 420 + (opts.vy || 0) * 0.5 - 160;
+    c.cascadeT = opts.immediate ? 0 : 0.01 + i * stagger;
+    c.cascadeV = { vx, vy, vrot: side * (5.5 + Math.random() * 3.5) + clamp((opts.vx || 0) * 0.002, -3, 3) };
+  }
+  return n;
+}
+function applyRelease(c, vx, vy){
+  c.phase = 'fly'; c.held = false; c.life = 0; c.cascadeT = null; c.cascadeV = null; c.pendingFly = null;
+  const sp = Math.hypot(vx, vy);
+  const maxV = 1900;
+  if(sp > maxV){ vx *= maxV / sp; vy *= maxV / sp; }
+  c.vx = vx + (Math.random() - 0.5) * 70;
+  c.vy = vy + (Math.random() - 0.5) * 70 - 40;
+  c.vrot = clamp((c.rotVel || 0) * 0.8 + (Math.random() - 0.5) * 5 + clamp(vx * 0.005, -6, 6), -12, 12);
+  c.flip = 0; c.face = 'front';
+  c.flipVel = (Math.random() < 0.5 ? -1 : 1) * (7 + Math.random() * 7);
+  for(let i = 0; i < 6; i++){
+    const a = Math.random() * TAU, s2 = 60 + Math.random() * 220;
+    spawnParticle(c.x, c.y, Math.cos(a) * s2 + vx * 0.08, Math.sin(a) * s2 + vy * 0.08,
+      0.25 + Math.random() * 0.3, 4 + Math.random() * 7, pickSprite(), 2.4, 60);
+  }
+}
 function releaseCard(c, extraVx, extraVy){
-  c.held = false; c.life = 0;
-  let vx = (c.vxS || 0), vy = (c.vyS || 0);
+  if(!c || c.phase === 'fly') return;
+  let vx = c.vxS || 0, vy = c.vyS || 0;
   if(extraVx != null) vx = extraVx;
   if(extraVy != null) vy = extraVy;
-  const sp = Math.hypot(vx, vy);
-  const maxV = 1700;
-  if(sp > maxV){ vx *= maxV/sp; vy *= maxV/sp; }
-  c.vx = vx + (Math.random()-0.5)*60;
-  c.vy = vy + (Math.random()-0.5)*60 - 30;
-  c.vrot = clamp((c.rotVel || 0)*0.85 + (Math.random()-0.5)*6 + clamp(vx*0.006, -6, 6), -11, 11);
+  if(c.phase === 'prod'){ c.pendingFly = { vx, vy }; return; }   // let the snap-out finish, then fly
+  applyRelease(c, vx, vy);
+}
+function updateFans(){
+  if(!fanGroups.size) return;
+  const sz = cardSize();
+  const r = sz.h * 0.36;
+  const now = performance.now();
+  for(const [owner, g] of Array.from(fanGroups)){
+    for(const c of cards){
+      if(c.fanId !== g.id) continue;
+      const rot = g.ang + c.spread;
+      c.trot = rot;
+      c.tx = g.x + Math.sin(rot) * r;
+      c.ty = g.y - Math.cos(rot) * r;
+    }
+    if(g.pointer && now > g.scatterAt){
+      scatterCards(owner, { speed: 640, stagger: 0.03 });
+      fanGroups.delete(owner);
+    }
+  }
 }
 function updateCards(dt){
-  const w = Math.max(130, Math.min(240, Math.min(S.W, S.H) * 0.30));
-  const h = w * 1.4;
+  const sz = cardSize();
+  const w = sz.w, h = sz.h;
   for(let i = cards.length - 1; i >= 0; i--){
     const c = cards[i];
     c.age += dt;
-    if(c.held){
+
+    // delayed cascade release (cards leave the fan one after another)
+    if(c.phase !== 'fly' && c.cascadeT != null){
+      c.cascadeT -= dt;
+      if(c.cascadeT <= 0){
+        const v = c.cascadeV || { vx: 0, vy: -300, vrot: 5 };
+        applyRelease(c, v.vx, v.vy);
+        c.vrot = v.vrot;
+        c.flipVel = (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 6);
+      }
+    }
+
+    if(c.phase === 'prod'){
+      const p = (c.age - c.delay) / c.prodDur;
+      if(p <= 0){ c.alpha = 0; continue; }
+      const t = Math.min(1, p);
+      const ePos = easeOutCubic(t);
+      const ePop = easeOutBack(t);                 // slight overshoot: 착! settle
+      const lx = c.x0 + (c.tx - c.x0) * ePos;
+      const ly = c.y0 + (c.ty - c.y0) * ePos;
+      const bulge = Math.sin(Math.PI * t);         // below → up arc
+      c.x = lx + c.arcX * bulge;
+      c.y = ly + c.arcY * bulge;
+      c.rot = c.trot - c.spinIn * (1 - ePop);
+      c.scale = 0.42 + 0.58 * ePop;
+      c.alpha = Math.min(1, t * 4 + 0.15);
+      c.flip = Math.PI * (1 - ePos);               // back → thin edge → front
+      c.face = Math.cos(c.flip) < 0 ? 'back' : 'front';
+      if(Math.random() < 0.8){
+        spawnParticle(c.x + (Math.random() - 0.5) * w * 0.6, c.y + (Math.random() - 0.5) * h * 0.7,
+          (Math.random() - 0.5) * 160, -40 - Math.random() * 160, 0.22 + Math.random() * 0.3,
+          4 + Math.random() * 6, pickSprite(), 2.4, 30);
+      }
+      if(p >= 1){
+        c.phase = 'held';
+        c.scale = 1; c.flip = 0; c.face = 'front'; c.alpha = 1;
+        c.x = c.tx; c.y = c.ty; c.rot = c.trot;
+        flashes.push({ x: c.x, y: c.y, size: 74, age: 0, life: 0.2 });
+        if(c.pendingFly){
+          const pf = c.pendingFly;
+          applyRelease(c, pf.vx, pf.vy);
+        }
+      }
+      continue;
+    }
+
+    if(c.phase === 'held'){
       const k = 1 - Math.exp(-dt * 20);
       const nx = c.x + (c.tx - c.x) * k;
       const ny = c.y + (c.ty - c.y) * k;
@@ -657,35 +973,40 @@ function updateCards(dt){
       c.vyS = c.vyS * 0.55 + ((ny - c.y) * idt) * 0.45;
       c.x = nx; c.y = ny;
       const da = wrapPi(c.trot - c.rot);
-      c.rot += da * (1 - Math.exp(-dt * 16));
+      c.rot += da * (1 - Math.exp(-dt * 18));
       c.rotVel = c.rotVel * 0.65 + (da * idt) * 0.35;
-      c.scale = easeOutBack(Math.min(1, c.age / 0.18));
-      c.alpha = 1;
-      if(Math.random() < 0.55){
-        spawnParticle(c.x + (Math.random()-0.5)*w*0.8, c.y + (Math.random()-0.5)*h*0.8,
-          (Math.random()-0.5)*90, -30 - Math.random()*70, 0.35 + Math.random()*0.4,
-          6 + Math.random()*10, pickSprite(), 1.5, -40);
+      c.scale = 1; c.alpha = 1; c.flip = 0; c.face = 'front';
+      if(Math.random() < 0.4){
+        spawnParticle(c.x + (Math.random() - 0.5) * w * 0.8, c.y + (Math.random() - 0.5) * h * 0.8,
+          (Math.random() - 0.5) * 90, -30 - Math.random() * 70, 0.3 + Math.random() * 0.4,
+          5 + Math.random() * 8, pickSprite(), 1.6, -40);
       }
-    } else {
-      c.vy += 320 * dt;
-      c.vx *= Math.exp(-0.5 * dt);
-      c.vy *= Math.exp(-0.22 * dt);
-      c.x += c.vx * dt; c.y += c.vy * dt;
-      c.rot += c.vrot * dt;
-      c.vrot *= Math.exp(-0.45 * dt);
-      c.life += dt;
-      c.alpha = c.life > 1.0 ? Math.max(0, 1 - (c.life - 1.0) / 0.5) : 1;
-      if(c.life < 1.4){
-        for(let k = 0; k < 2; k++){
-          spawnParticle(c.x + (Math.random()-0.5)*w*0.6, c.y + (Math.random()-0.5)*h*0.6,
-            -c.vx*0.14 + (Math.random()-0.5)*120, -c.vy*0.14 + (Math.random()-0.5)*120,
-            0.35 + Math.random()*0.4, 7 + Math.random()*12, pickSprite(), 1.6, 40);
-        }
+      continue;
+    }
+
+    // flying: gravity + 3D tumble (scaleX flip) + spark tail
+    c.vy += 300 * dt;
+    c.vx *= Math.exp(-0.42 * dt);
+    c.vy *= Math.exp(-0.16 * dt);
+    c.x += c.vx * dt; c.y += c.vy * dt;
+    c.rot += c.vrot * dt;
+    c.vrot *= Math.exp(-0.35 * dt);
+    c.flip += c.flipVel * dt;
+    c.flipVel *= Math.exp(-0.18 * dt);
+    c.face = Math.cos(c.flip) < 0 ? 'back' : 'front';
+    c.scale += (1 - c.scale) * (1 - Math.exp(-dt * 14));
+    c.life += dt;
+    c.alpha = c.life > 1.0 ? Math.max(0, 1 - (c.life - 1.0) / 0.5) : 1;
+    if(c.life < 1.4){
+      for(let k = 0; k < 2; k++){
+        spawnParticle(c.x + (Math.random() - 0.5) * w * 0.6, c.y + (Math.random() - 0.5) * h * 0.6,
+          -c.vx * 0.14 + (Math.random() - 0.5) * 120, -c.vy * 0.14 + (Math.random() - 0.5) * 120,
+          0.32 + Math.random() * 0.4, 6 + Math.random() * 10, pickSprite(), 1.6, 40);
       }
-      if(c.life > 1.5){
-        poof(c.x, c.y);
-        cards[i] = cards[cards.length-1]; cards.pop();
-      }
+    }
+    if(c.life > 1.5){
+      poof(c.x, c.y);
+      cards[i] = cards[cards.length - 1]; cards.pop();
     }
   }
 }
@@ -765,16 +1086,22 @@ function makeTrack(id){
     ext: [false,false,false,false], pinchRatio: 1,
     pinch: false, pinchHeld: false, pinchSince: 0,
     fistSince: 0, armUntil: 0, lastBurst: -1e9,
-    card: null, lastRelease: -1e9,
+    card: null, lastRelease: -1e9, lastFan: -1e9,
+    palmVx: 0, palmVy: 0, palmPX: 0, palmPY: 0,
     drawing: false, fistHoldSince: 0, fistProgress: 0, fistLocked: false
   };
 }
 function loseTrack(tr){
-  if(orbMap.has('h'+tr.id)) orbRelease('h'+tr.id);
-  if(tr.card && tr.card.held) releaseCard(tr.card);
+  const owner = 'h' + tr.id;
+  if(orbMap.has(owner)) orbRelease(owner);
+  if(S.mode === 'card'){
+    // hand left the frame: its cards flutter off instead of freezing in mid air
+    if(fanGroups.has(owner)) fanGroups.delete(owner);
+    scatterCards(owner, { immediate: true, speed: 420, vx: tr.palmVx * 0.6, vy: tr.palmVy * 0.6 });
+  }
   tr.card = null;
   tr.drawing = false;
-  inkEnd('h'+tr.id);
+  inkEnd(owner);
 }
 
 function normalizeHandLabel(label){
@@ -842,8 +1169,16 @@ function processHands(res, now, dt){
 function updateTrack(tr, pts, hs, px, py, now, dt){
   tr.lastSeen = now;
   tr.handSize = hs;
-  if(!tr.has){ tr.palm.x = px; tr.palm.y = py; tr.has = true; }
-  else { tr.palm.x += (px - tr.palm.x) * 0.5; tr.palm.y += (py - tr.palm.y) * 0.5; }
+  const idt = 1 / Math.max(dt, 0.008);
+  if(!tr.has){
+    tr.palm.x = px; tr.palm.y = py; tr.has = true;
+    tr.palmPX = px; tr.palmPY = py; tr.palmVx = 0; tr.palmVy = 0;
+  } else {
+    tr.palmVx = tr.palmVx * 0.5 + ((px - tr.palmPX) * idt) * 0.5;
+    tr.palmVy = tr.palmVy * 0.5 + ((py - tr.palmPY) * idt) * 0.5;
+    tr.palmPX = px; tr.palmPY = py;
+    tr.palm.x += (px - tr.palm.x) * 0.5; tr.palm.y += (py - tr.palm.y) * 0.5;
+  }
 
   // hand angle (wrist → middle tip) for card tilt
   const ang = Math.atan2(pts[12].y - pts[0].y, pts[12].x - pts[0].x);
@@ -919,24 +1254,61 @@ function updateTrack(tr, pts, hs, px, py, now, dt){
       tr.fistSince = 0;   // any non-fist frame resets the fist-hold timer (prevents mis-fired bursts)
     }
   } else if(S.mode === 'card'){
-    tr.pinch = false; tr.fistSince = 0; tr.armUntil = 0; tr.drawing = false;
+    tr.pinch = false; tr.drawing = false;
+    const dirx = Math.cos(tr.angle), diry = Math.sin(tr.angle);
+    const owner = 'h' + tr.id;
+    // ① pinch = backpalm single production (1장씩 짠!)
     if(tr.pinchRatio < 0.36){
       if(!tr.pinchHeld){
         tr.pinchHeld = true; tr.pinchSince = now;
-        if(now - tr.lastRelease > 240){
-          const c = spawnCard(mx, my, 'h'+tr.id);
-          if(c){ c.trot = tr.angle + Math.PI/2 + 0.35; c.rot = c.trot + (Math.random()-0.5)*0.3; tr.card = c; }
+        if(now - tr.lastRelease > 200){
+          const c = spawnSingleCard(mx, my, dirx, diry, hs, owner, { rot: tr.angle + Math.PI/2 + 0.28 });
+          if(c) tr.card = c;
         }
       }
-      if(tr.card && tr.card.held){ tr.card.tx = mx; tr.card.ty = my; tr.card.trot = tr.angle + Math.PI/2 + 0.35; }
+      if(tr.card && tr.card.phase !== 'fly'){
+        tr.card.tx = mx; tr.card.ty = my;
+        tr.card.trot = tr.angle + Math.PI/2 + 0.28;
+      }
     } else if(tr.pinchRatio > 0.52){
       if(tr.pinchHeld){
         tr.pinchHeld = false;
-        if(tr.card && tr.card.held){
+        if(tr.card && tr.card.phase !== 'fly'){
           tr.card.rotVel = tr.angVel * 0.9;
+          if(tr.card.phase === 'prod'){ tr.card.vxS = tr.palmVx; tr.card.vyS = tr.palmVy; }
+          else { tr.card.vxS = (tr.card.vxS || 0) * 1.5 + tr.palmVx * 0.35; tr.card.vyS = (tr.card.vyS || 0) * 1.5 + tr.palmVy * 0.35; }
           releaseCard(tr.card);
         }
         tr.card = null; tr.lastRelease = now;
+      }
+    }
+    // ② fist → open palm = split fan production (부채꼴 쫙!)
+    if(eCount === 0){
+      if(!tr.fistSince) tr.fistSince = now;
+      if(now - tr.fistSince >= 90) tr.armUntil = now + 170;
+    } else {
+      if(eCount >= 4 && tr.pinchRatio > 0.55 && now < tr.armUntil && now - tr.lastFan > 520){
+        handFan(tr, now);
+        tr.armUntil = 0;
+      }
+      tr.fistSince = 0;
+    }
+    // ③ the fan follows the hand; a fast shake or closing the hand cascades it away
+    const g = fanGroups.get(owner);
+    if(g){
+      const gx = tr.palm.x + dirx * hs * 0.28;
+      const gy = tr.palm.y + diry * hs * 0.28;
+      const kg = 1 - Math.exp(-dt * 22);
+      g.x += (gx - g.x) * kg; g.y += (gy - g.y) * kg;
+      const gt = tr.angle + Math.PI / 2;
+      g.ang += wrapPi(gt - g.ang) * (1 - Math.exp(-dt * 14));
+      const spd = Math.hypot(tr.palmVx, tr.palmVy);
+      if(now - g.born > 300 && spd > Math.max(700, hs * 5)){
+        scatterCards(owner, { speed: 560, vx: tr.palmVx, vy: tr.palmVy, stagger: 0.028 });
+        fanGroups.delete(owner);
+      } else if(now - g.born > 280 && eCount === 0 && now - tr.fistSince > 90){
+        scatterCards(owner, { speed: 560, stagger: 0.03 });
+        fanGroups.delete(owner);
       }
     }
   } else if(S.mode === 'draw'){
@@ -998,8 +1370,10 @@ function bindPointer(){
     if(S.mode === 'spark'){
       orbSet('p'+p.id, x, y); p.orb = true;
     } else if(S.mode === 'card'){
-      const c = spawnCard(x, y, 'p'+p.id);
-      if(c){ c.pointer = true; c.trot = (Math.random()-0.5)*0.4; c.rot = c.trot; p.card = c; }
+      // a new touch flutters a lingering touch-fan away, then one card snaps out from below
+      for(const [o, g] of Array.from(fanGroups)){ if(g.pointer){ scatterCards(o, { speed: 580, stagger: 0.03 }); fanGroups.delete(o); } }
+      const c = spawnSingleCard(x, y, 0, -1, 135, 'p' + p.id, { pointer: true, rot: (Math.random()-0.5)*0.24 });
+      if(c) p.card = c;
     } else if(S.mode === 'draw'){
       inkBegin('p'+p.id, x, y); p.drawing = true;
     }
@@ -1026,7 +1400,7 @@ function bindPointer(){
         if(o) o.resumeAt = now + 110;   // pause charging while moving
       }
     } else if(S.mode === 'card'){
-      if(p.card && p.card.held){
+      if(p.card && p.card.phase !== 'fly'){
         p.card.tx = x; p.card.ty = y;
         p.card.trot = clamp(p.vx*0.00035, -0.5, 0.5) + clamp(p.vy*0.00015, -0.15, 0.15);
       }
@@ -1047,7 +1421,7 @@ function bindPointer(){
       if(p.orb){ orbRelease('p'+p.id); p.orb = false; }
       p.ribbon.length = 0;
     } else if(S.mode === 'card'){
-      if(p.card && p.card.held){
+      if(p.card && p.card.phase !== 'fly'){
         p.card.vxS = p.vx; p.card.vyS = p.vy;
         p.card.rotVel = clamp(p.vx*0.002, -8, 8);
         releaseCard(p.card);
@@ -1071,6 +1445,7 @@ function bindPointer(){
     }
     if(tap === 'dbl'){
       if(S.mode === 'spark') burstAt(e.clientX, e.clientY, 1.0);
+      else if(S.mode === 'card') spawnPointerFan(e.clientX, e.clientY);
       else if(S.mode === 'draw') clearInk('dbltap');
     }
     ptrs.delete(e.pointerId);
@@ -1363,12 +1738,12 @@ function retryCamera(){
 /* ---------------- ui ---------------- */
 const GUIDES = {
   spark: '✨ 손끝으로 황금 가루를 흩날려 보세요! 주먹을 쥐었다가 손바닥을 쫙 펴면 팡! 💥 · 엄지+검지를 모으면 마법 구체가 차올라요',
-  card: '🃏 엄지와 검지로 집으면 카드가 짠! 집은 채 움직이고 떼면 회전하며 날아가요. (터치: 누르고 드래그 → 떼면 날아감)',
+  card: '🃏 엄지+검지로 핀치 → 카드가 손바닥 뒤에서 3D로 짠! 뽑혀 나와요 · 주먹 쥐었다가 손바닥을 쫙 펴면 부채꼴로 쫙! · 부채를 든 채 빠르게 흔들면 카드가 연쇄적으로 휘날려요',
   draw: '✍️ 검지 하나로 허공에 빛나는 글씨를 그려 보세요! 지우기: 아래 🧹 버튼 · 주먹 1초 · 두 손 모으기 · 더블탭'
 };
 const POINTER_TIPS = {
   spark: ' · 터치: 드래그=가루, 길게 누르고 떼면 폭발, 더블탭=팡!',
-  card: '',
+  card: ' · 터치: 누르고 드래그=1장 뽑기, 떼면 날아감 · 더블탭=부채 쫙! · 다시 더블탭=기존 부채 휘날리며 새 부채',
   draw: ' · 터치: 드래그=그리기'
 };
 function guideText(m){
@@ -1399,10 +1774,12 @@ function hideFallback(){ fallbackCard.classList.remove('show'); }
 function clearAllFX(){
   parts.length = 0; rings.length = 0; flashes.length = 0; cards.length = 0;
   orbMap.clear();
+  fanGroups.clear();
   ptrs.clear();   // cancel held pointers so an old drag never leaks into the new mode
   tracks.forEach(tr => {
     tr.card = null; tr.pinch = false; tr.pinchHeld = false; tr.pinchSince = 0;
-    tr.fistSince = 0; tr.armUntil = 0; tr.lastBurst = -1e9; tr.lastRelease = -1e9;
+    tr.fistSince = 0; tr.armUntil = 0; tr.lastBurst = -1e9; tr.lastRelease = -1e9; tr.lastFan = -1e9;
+    tr.palmVx = 0; tr.palmVy = 0;
     tr.drawing = false; tr.fistHoldSince = 0; tr.fistProgress = 0; tr.fistLocked = false;
     tr.ribbon.forEach(r => r.length = 0);
   });
@@ -1723,6 +2100,7 @@ function toggleRecording(){
 /* ---------------- update + render ---------------- */
 function updateFX(dt){
   updateOrbs(dt);
+  updateFans();
   for(let i = parts.length - 1; i >= 0; i--){
     const p = parts[i];
     p.age += dt;
@@ -1839,25 +2217,83 @@ function drawFistProgress(){
   }
 }
 
+function drawShine(c, w, h, alpha, strength){
+  const period = 2.1 + c.shineSeed * 0.9;
+  const t = (c.age + c.shineSeed * period) % period;
+  const dur = 0.62;
+  if(t > dur) return;                        // one sweep, then a rest
+  const u = t / dur;
+  const x = (-0.72 + 1.44 * u) * w;
+  const bandW = w * 0.42;
+  ctx.save();
+  roundRect(ctx, -w / 2, -h / 2, w, h, w * 0.085);
+  ctx.clip();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = alpha * 0.58 * strength * Math.sin(Math.PI * u);
+  ctx.translate(x, 0);
+  ctx.rotate(-0.36);
+  ctx.drawImage(getShine(), -bandW / 2, -h * 1.2, bandW, h * 2.4);
+  ctx.restore();
+}
+
+function drawCardFace(c, w, h, glow){
+  const alpha = c.alpha == null ? 1 : c.alpha;
+  if(alpha <= 0.004) return;
+  const cosF = Math.cos(c.flip || 0);
+  const sx = Math.max(0.06, Math.abs(cosF));
+  const showBack = cosF < 0;
+  const img = showBack ? getCardBack() : getCard(c.idx);
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.rotate(c.rot);
+  ctx.scale(c.scale, c.scale);
+  // soft glow halo
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = alpha * (c.phase === 'held' ? 0.5 : 0.36 + 0.12 * Math.sin(c.age * 14));
+  ctx.drawImage(glow, -w * 0.85, -h * 0.8, w * 1.7, h * 1.6);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = alpha;
+  ctx.save();
+  ctx.scale(sx, 1);                          // 3D flip around the vertical axis (back ↔ front)
+  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = LOW_POWER ? 8 : 14; ctx.shadowOffsetY = 5;
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  // moving diagonal coating shine across the face
+  drawShine(c, w, h, alpha, showBack ? 0.5 : 1);
+  ctx.restore();
+  // edge-on moment: the thin card thickness flashes as it flips
+  if(Math.abs(cosF) < 0.26){
+    const th = Math.max(1.4, w * 0.05);
+    const a = (1 - Math.abs(cosF) / 0.26) * alpha;
+    ctx.globalCompositeOperation = 'lighter';
+    const grd = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+    grd.addColorStop(0, 'rgba(255,244,205,' + (0.35 * a) + ')');
+    grd.addColorStop(0.5, 'rgba(255,255,245,' + (0.95 * a) + ')');
+    grd.addColorStop(1, 'rgba(255,244,205,' + (0.35 * a) + ')');
+    ctx.fillStyle = grd;
+    ctx.fillRect(-th / 2, -h / 2, th, h);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.restore();
+}
+
 function renderCards(){
   if(!cards.length) return;
-  const w = Math.max(130, Math.min(240, Math.min(S.W, S.H) * 0.30));
-  const h = w * 1.4;
+  const sz = cardSize();
+  const w = sz.w, h = sz.h;
   const glow = SPR[S.theme].list[1];
-  for(const c of cards){
-    const img = getCard(c.idx);
-    ctx.save();
-    ctx.translate(c.x, c.y);
-    ctx.rotate(c.rot);
-    ctx.scale(c.scale, c.scale);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = (c.alpha == null ? 1 : c.alpha) * (c.held ? 0.55 : 0.38 + 0.16*Math.sin(c.age*14));
-    ctx.drawImage(glow, -w*0.9, -h*0.8, w*1.8, h*1.6);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = c.alpha == null ? 1 : c.alpha;
-    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
-    ctx.drawImage(img, -w/2, -h/2, w, h);
-    ctx.restore();
+  // pass 0: flying cards underneath · pass 1: production / held cards on top
+  for(let pass = 0; pass < 2; pass++){
+    const wantTop = pass === 1;
+    for(let i = 0; i < cards.length; i++){
+      const c = cards[i];
+      if((c.phase !== 'fly') !== wantTop) continue;
+      if(c.phase === 'prod'){
+        const p = (c.age - c.delay) / c.prodDur;
+        if(p <= 0) continue;
+      }
+      drawCardFace(c, w, h, glow);
+    }
   }
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
@@ -1993,11 +2429,23 @@ window.__ms = {
   get bg(){ return S.bg; },
   get facing(){ return S.facing; },
   setMode, setTheme, setBg, hideUI, showUI,
-  burstAt, spawnCard, clearInk,
+  burstAt, spawnCard, clearInk, spawnFan, handFan, spawnPointerFan, scatterCards, releaseCard,
   injectHands, mapPt, toggleFacing, takePhoto, startRecording, stopRecording, drawComposite,
   state: S,
   viewInfo(){ return Object.assign({}, view); },
-  tracksInfo(){ return Array.from(tracks.values()).map(tr => ({ x: tr.palm.x, y: tr.palm.y, has: tr.has, label: tr.label })); },
+  tracksInfo(){ return Array.from(tracks.values()).map(tr => ({ x: tr.palm.x, y: tr.palm.y, has: tr.has, label: tr.label, hs: tr.handSize, angle: tr.angle })); },
+  cardInfo(){
+    return cards.map(c => ({
+      idx: c.idx, owner: c.owner, phase: c.phase, face: c.face, fan: !!c.fan, spread: +c.spread.toFixed(4),
+      x: +c.x.toFixed(1), y: +c.y.toFixed(1), tx: +c.tx.toFixed(1), ty: +c.ty.toFixed(1),
+      rot: +c.rot.toFixed(3), trot: +c.trot.toFixed(3), flip: +c.flip.toFixed(3),
+      sx: +Math.max(0.06, Math.abs(Math.cos(c.flip || 0))).toFixed(3), scale: +c.scale.toFixed(3),
+      alpha: +c.alpha.toFixed(3), delay: +c.delay.toFixed(3), age: +c.age.toFixed(3), life: +c.life.toFixed(3),
+      shineU: (() => { const period = 2.1 + c.shineSeed * 0.9; const t = (c.age + c.shineSeed * period) % period; return t <= 0.62 ? +(t / 0.62).toFixed(2) : -1; })(),
+      x0: +c.x0.toFixed(1), y0: +c.y0.toFixed(1), cascadeT: c.cascadeT == null ? null : +c.cascadeT.toFixed(3)
+    }));
+  },
+  fansInfo(){ return Array.from(fanGroups.values()).map(g => ({ id: g.id, owner: g.owner, x: +g.x.toFixed(1), y: +g.y.toFixed(1), ang: +g.ang.toFixed(3), pointer: g.pointer })); },
   photoInfo(){ return lastPhoto; },
   recInfo(){ return { active: rec.active, mime: rec.mime, last: lastRec }; },
   counts(){
