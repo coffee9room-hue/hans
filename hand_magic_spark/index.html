@@ -1363,9 +1363,10 @@ function bindPointer(){
     e.preventDefault();
     try { cv.setPointerCapture(e.pointerId); } catch(_){}
     const now = performance.now();
+    const evT = (e && typeof e.timeStamp === 'number' && e.timeStamp > 0 && e.timeStamp < 1e11) ? e.timeStamp : now;
     const x = e.clientX, y = e.clientY;
     const p = { id:e.pointerId, x, y, px:x, py:y, vx:0, vy:0, t:now, down:true,
-      downT:now, downX:x, downY:y, moved:false, ribbon:[{x,y}], card:null, drawing:false, orb:false };
+      downT:evT, downX:x, downY:y, moved:false, ribbon:[{x,y}], card:null, drawing:false, orb:false };
     ptrs.set(e.pointerId, p);
     if(S.mode === 'spark'){
       orbSet('p'+p.id, x, y); p.orb = true;
@@ -1431,14 +1432,17 @@ function bindPointer(){
       p.drawing = false;
       inkEnd('p'+p.id);
     }
-    const dur = now - p.downT;
+    // tap timing uses the event's own timestamp so a busy main thread (MediaPipe frames) cannot
+    // stretch a quick double-tap beyond the tap window
+    const evT = (e && typeof e.timeStamp === 'number' && e.timeStamp > 0 && e.timeStamp < 1e11) ? e.timeStamp : now;
+    const dur = evT - p.downT;
     const dist = Math.hypot(e.clientX - p.downX, e.clientY - p.downY);
     let tap = null;
     if(dur < 280 && dist < 14){
-      if(tapLast && now - tapLast.t < 420 && Math.hypot(e.clientX - tapLast.x, e.clientY - tapLast.y) < 52){
+      if(tapLast && evT - tapLast.t < 420 && Math.hypot(e.clientX - tapLast.x, e.clientY - tapLast.y) < 52){
         tap = 'dbl'; tapLast = null;
       } else {
-        tapLast = { t: now, x: e.clientX, y: e.clientY };
+        tapLast = { t: evT, x: e.clientX, y: e.clientY };
       }
     } else {
       tapLast = null;
