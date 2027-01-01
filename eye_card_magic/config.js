@@ -77,14 +77,18 @@ window.EYE_CARD_CONFIG = {
 
   radio: {
     topicPrefix: 'lucid-ec-',
-    /* ver 2027-01-01 실측:
+    /* ver 2027-01-01 실측(2차):
        - ntfy.sh 공식 서버는 외부 웹페이지 발행(Origin 헤더)을 403 blocked 로 거부 → 쓰지 않음.
-       - ntfy.envs.net / ntfy.adminforge.de 는 브라우저 발행(200)·SSE 구독(CORS *) 모두 확인됨.
+       - ntfy.adminforge.de: 브라우저 발행(200)·SSE 구독(CORS *) 모두 정상 → 기본(0번) 서버.
+       - ntfy.envs.net: 서버 전체 토픽 수 한도에 걸리면 HTTP 429
+         {"code":42904,"error":"limit reached: the total number of topics on the server has been reached…"}
+         로 새 방(새 토픽) 발행을 거부함(실측) → 예비(1번)로 내림.
        - MQTT(EMQX/HiveMQ)는 가입 없이 브라우저에서 바로 쓰고 retained 로 늦게 접속한 관객도 복구 가능.
          (일부 공용 와이파이에서 8084/8884 포트가 막힐 수 있어 예비 경로로 둠) */
+    serverOrderVersion: 2,   // 서버 순서가 바뀌면 올림 — 기기에 저장된 옛 서버 번호(lucid_ec_server)를 무효화
     servers: [
-      { id: 'envs',       type: 'ntfy', label: 'ntfy.envs.net',        base: 'https://ntfy.envs.net' },
-      { id: 'adminforge', type: 'ntfy', label: 'ntfy.adminforge.de',   base: 'https://ntfy.adminforge.de' },
+      { id: 'adminforge', type: 'ntfy', label: 'ntfy.adminforge.de',      base: 'https://ntfy.adminforge.de' },
+      { id: 'envs',       type: 'ntfy', label: 'ntfy.envs.net (예비)',   base: 'https://ntfy.envs.net' },
       { id: 'emqx',       type: 'mqtt', label: 'EMQX MQTT (wss 8084)', url: 'wss://broker.emqx.io:8084/mqtt' },
       { id: 'hivemq',     type: 'mqtt', label: 'HiveMQ MQTT (wss 8884)', url: 'wss://broker.hivemq.com:8884/mqtt' }
     ],

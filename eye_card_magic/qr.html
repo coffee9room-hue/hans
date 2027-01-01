@@ -85,7 +85,9 @@
   var room = q.get('room') ? window.EyeRadio.normalizeRoom(q.get('room')) : window.EyeRadio.newRoom();
   var explicitB = q.get('b') !== null && q.get('b') !== '' ? parseInt(q.get('b'), 10) : null;
   var serverIndex = (explicitB !== null && !isNaN(explicitB)) ? explicitB : CFG.radio.defaultServer;
-  var health = {}; // id -> {state:'wait'|'ok'|'bad', ms}
+  if (isNaN(serverIndex) || serverIndex < 0 || serverIndex >= CFG.radio.servers.length) serverIndex = CFG.radio.defaultServer;
+  var autoMode = (explicitB === null || isNaN(explicitB));   // 주소에 b= 가 없을 때만 자동 선택(발행 가능한 서버 우선 · 기본 b=0 adminforge). 서버를 직접 누르면 꺼짐
+  var health = {}; // id -> {state:'idle'|'wait'|'ok'|'bad', ms, http, detail}
 
   try { localStorage.setItem('lucid_ec_last_room', room); } catch (e) {}
 
@@ -164,7 +166,10 @@
     els.url.textContent = audienceUrl();
     els.goMagician.href = magicianUrl();
     els.goAudience.href = audienceUrl();
-    try { localStorage.setItem('lucid_ec_server', String(serverIndex)); } catch (e) {}
+    try {
+      localStorage.setItem('lucid_ec_server', String(serverIndex));
+      localStorage.setItem('lucid_ec_server_ver', String(CFG.radio.serverOrderVersion || 0));
+    } catch (e) {}
     var qr = qrcode(0, 'M'); qr.addData(audienceUrl()); qr.make();
     els.qrBox.innerHTML = qr.createSvgTag(4, 2, '관객용 QR', '관객용 QR');
     renderGuide();
@@ -177,42 +182,85 @@
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'srv' + (i === serverIndex ? ' sel' : '');
-      var h = health[s.id] || { state: s.type === 'ntfy' ? 'wait' : 'na', ms: 0 };
+      b.setAttribute('data-server', s.id);
+      var h = health[s.id] || { state: s.type === 'ntfy' ? 'idle' : 'na', ms: 0 };
       var cls = h.state === 'ok' ? 'ok' : (h.state === 'bad' ? 'bad' : (h.state === 'wait' ? 'wait' : ''));
-      var meta = h.state === 'ok' ? ('연결 ' + h.ms + 'ms') : (h.state === 'bad' ? '응답 없음' : (h.state === 'wait' ? '확인 중…' : '폰에서 연결'));
+      var meta = h.state === 'ok' ? ('발행 OK · ' + h.ms + 'ms')
+        : (h.state === 'bad' ? ('발행 불가' + (h.http ? ' · HTTP ' + h.http : ''))
+        : (h.state === 'wait' ? '확인 중…' : (h.state === 'idle' ? '확인 전' : '폰에서 연결')));
+      if (h.detail) b.title = h.detail;
       b.innerHTML = '<span><span class="dot ' + cls + '"></span><span class="name">' + s.label + '</span></span><span class="meta">' + meta + '</span>';
-      b.addEventListener('click', function () { serverIndex = i; render(); });
+      b.addEventListener('click', function () { autoMode = false; serverIndex = i; render(); probeSelected(); });
       els.servers.appendChild(b);
     });
   }
 
-  function probeNtfy(s) {
+  /* 서버 확인은 '진짜 발행되는가'를 봐야 합니다.
+     - GET /v1/health 는 200 을 주지만, ntfy.envs.net 처럼 서버 전체 토픽 수 한도(HTTP 429 code 42904)에
+       걸린 서버도 /v1/health 는 정상으로 나옵니다(2027-01-01 실측).
+     - 그래서 이 방이 실제로 쓸 토픽(lucid-ec-<방>)에 POST 한 번을 넣어 발행 가능 여부를 확인합니다.
+       본문 {"probe":1} 은 관객 화면(js/audience.js)이 seq/room 검증에서 무시하므로 안전합니다. */
+  function ntfyTopic() { return (CFG.radio.topicPrefix || 'lucid-ec-') + room; }
+  function probeDetail(r, text) {
+    var code = '';
+    try { var j = JSON.parse(text); if (j && j.code !== undefined) code = String(j.code); } catch (e) {}
+    return 'HTTP ' + r.status + (code ? ' (' + code + ')' : '') + (text ? ' · ' + String(text).slice(0, 120) : '');
+  }
+  function probeNtfy(s, i, cb) {
     var t0 = performance.now();
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
     var to = ctrl ? setTimeout(function () { ctrl.abort(); }, 4500) : null;
-    fetch(s.base + '/v1/health', { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
-      .then(function () { if (to) clearTimeout(to); health[s.id] = { state: 'ok', ms: Math.round(performance.now() - t0) }; })
-      .catch(function () { if (to) clearTimeout(to); health[s.id] = { state: 'bad', ms: 0 }; })
-      .then(function () {
-        if (explicitB === null && !probeNtfy.done) {
-          // 자동 선택: 응답 있는 첫 ntfy 서버
-          var anyOk = CFG.radio.servers.some(function (x) { return health[x.id] && health[x.id].state === 'ok'; });
-          var allDone = CFG.radio.servers.filter(function (x) { return x.type === 'ntfy'; }).every(function (x) { return health[x.id] && health[x.id].state !== 'wait'; });
-          if (allDone) {
-            probeNtfy.done = true;
-            if (anyOk) {
-              var best = 0, bestMs = 1e9;
-              CFG.radio.servers.forEach(function (x, i) { if (health[x.id] && health[x.id].state === 'ok' && health[x.id].ms < bestMs) { bestMs = health[x.id].ms; best = i; } });
-              serverIndex = best; render();
-            }
-          }
-        }
-        renderServers();
-      });
+    var base = s.base.replace(/\/$/, '');
+    fetch(base + '/' + encodeURIComponent(ntfyTopic()), {
+      method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"probe":1}',
+      cache: 'no-store', signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      return r.text().then(function (t) { return { r: r, t: t }; }, function () { return { r: r, t: '' }; });
+    }).then(function (x) {
+      if (to) clearTimeout(to);
+      if (x.r.ok) health[s.id] = { state: 'ok', ms: Math.round(performance.now() - t0), http: x.r.status, detail: '발행 OK (' + s.base + ')' };
+      else health[s.id] = { state: 'bad', ms: 0, http: x.r.status, detail: probeDetail(x.r, x.t) };
+    }).catch(function () {
+      if (to) clearTimeout(to);
+      health[s.id] = { state: 'bad', ms: 0, http: 0, detail: '응답 없음 (' + s.base + ')' };
+    }).then(function () {
+      renderServers();
+      if (cb) cb(i);
+    });
   }
 
-  CFG.radio.servers.forEach(function (s) { if (s.type === 'ntfy') probeNtfy(s); });
+  var ntfyIdx = [];
+  CFG.radio.servers.forEach(function (s, i) { if (s.type === 'ntfy') ntfyIdx.push(i); });
+
+  function probeSelected() {
+    var s = CFG.radio.servers[serverIndex];
+    if (!s || s.type !== 'ntfy') return;
+    if (health[s.id] && health[s.id].state !== 'idle') return;
+    health[s.id] = { state: 'wait', ms: 0 };
+    renderServers();
+    probeNtfy(s, serverIndex, function (idx) {
+      if (!autoMode) return;
+      if (health[s.id] && health[s.id].state === 'ok') return;   // 기본(0번 adminforge)이 발행 가능 → 그대로 사용
+      probeNextNtfy(0);                                          // 실패 → 다음 ntfy 서버를 차례로 확인해 발행 가능한 첫 서버로
+    });
+  }
+  function probeNextNtfy(pos) {
+    if (pos >= ntfyIdx.length) return;
+    (function (idx, nextPos) {
+      var s = CFG.radio.servers[idx], h = health[s.id];
+      if (h && h.state === 'ok') { if (idx !== serverIndex) { serverIndex = idx; render(); } return; }
+      if (h && h.state === 'bad') { probeNextNtfy(nextPos); return; }
+      if (h && h.state === 'wait') return;            // 확인 중이면 그 콜백이 이어서 처리
+      health[s.id] = { state: 'wait', ms: 0 };
+      renderServers();
+      probeNtfy(s, idx, function (doneIdx) {
+        var d = CFG.radio.servers[doneIdx];
+        if (health[d.id].state === 'ok') { serverIndex = doneIdx; render(); return; }
+        probeNextNtfy(nextPos);
+      });
+    })(ntfyIdx[pos], pos + 1);
+  }
+
   els.newRoom.addEventListener('click', function () { location.href = 'qr.html'; });
 
   /* 폰 뒤로가기로 돌아왔을 때(bfcache) 마술사 화면의 3연탭으로 바뀐 저장값을 다시 읽어 링크에 반영 */
@@ -226,8 +274,9 @@
   });
 
   window.__qr = { room: room, getServerIndex: function () { return serverIndex; }, audienceUrl: audienceUrl, magicianUrl: magicianUrl,
-    getGuide: function () { return { mode: guideMode, op: guideOp }; } };
+    getHealth: function () { return health; }, getGuide: function () { return { mode: guideMode, op: guideOp }; } };
   render();
+  probeSelected();
 })();
 </script>
 </body>
