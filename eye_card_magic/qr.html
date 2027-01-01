@@ -31,6 +31,12 @@
   .dot.ok { background: #5ee38b; } .dot.bad { background: #ff6b6b; } .dot.wait { background: #ffd65a; }
   .tips { font-size: 12.5px; opacity: .68; line-height: 1.65; padding-left: 18px; margin: 6px 0 0; }
   .tips b { color: #ffd65a; font-weight: 600; }
+  .opRow { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
+  .opRow .opLabel { font-size: 12px; opacity: .65; white-space: nowrap; }
+  .opRow .opts { display: flex; gap: 6px; flex: 1; }
+  .opRow button { flex: 1; appearance: none; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: #f3f1ea; border-radius: 10px; padding: 9px 6px; font: 600 13px/1 system-ui, sans-serif; cursor: pointer; }
+  .opRow button.sel { border-color: #ffd65a; background: rgba(255,214,90,.14); color: #ffd65a; }
+  .opRow.off { opacity: .35; pointer-events: none; }
 </style>
 </head>
 <body>
@@ -46,6 +52,17 @@
     <a id="goAudience" class="btn ghost" href="#" target="_blank" rel="noopener">관객 화면 미리보기</a>
     <button id="newRoom" class="btn ghost" type="button">새 방 코드</button>
   </div>
+
+  <section id="guideSec">
+    <h2>마술사 가이드 (폰에서 좌상단 3연탭으로도 바뀜 · 이 기기에 저장)</h2>
+    <div id="guideModes"></div>
+    <div id="guideOpRow" class="opRow"><span class="opLabel">가이드 농도</span><div class="opts" id="guideOps"></div></div>
+    <ul class="tips">
+      <li><b>은은한 가이드(추천)</b>: 모양 스와이프 전엔 깨끗, 스와이프 뒤에만 하단 45%에 아주 옅은 점 격자·라벨. 공연 중 실전용.</li>
+      <li><b>연습 모드</b>: 뚜렷한 4×4 가이드 + 돋보기 미리보기 + 상태 알약.</li>
+      <li><b>완전 투명</b>: 숙련자용 — 화면에 아무것도 안 보임.</li>
+    </ul>
+  </section>
 
   <section>
     <h2>전달 경로 (가입·비용 없음) — 방 하나가 이 경로 하나를 씁니다</h2>
@@ -75,12 +92,72 @@
   var els = {
     qrBox: document.getElementById('qrBox'), room: document.getElementById('room'), url: document.getElementById('url'),
     goMagician: document.getElementById('goMagician'), goAudience: document.getElementById('goAudience'),
-    newRoom: document.getElementById('newRoom'), servers: document.getElementById('servers')
+    newRoom: document.getElementById('newRoom'), servers: document.getElementById('servers'),
+    guideModes: document.getElementById('guideModes'), guideOps: document.getElementById('guideOps'), guideOpRow: document.getElementById('guideOpRow')
   };
+
+  /* ---------- 마술사 가이드 3단계 + 농도 (magician.html에 ?guide=…&op=… 로 전달, localStorage에도 저장) ---------- */
+  var GM = CFG.magician.guide || {};
+  var GUIDE_MODES = [
+    { id: 'subtle', name: '은은한 가이드', meta: '추천 · 공연용' },
+    { id: 'practice', name: '연습 모드', meta: '뚜렷한 가이드+돋보기' },
+    { id: 'hidden', name: '완전 투명', meta: '숙련자용' }
+  ];
+  var OP_PRESETS = [
+    { id: 'weak', name: '약', v: (GM.opacities && GM.opacities.weak) || 0.10 },
+    { id: 'mid', name: '중', v: (GM.opacities && GM.opacities.mid) || 0.18 },
+    { id: 'strong', name: '강', v: (GM.opacities && GM.opacities.strong) || 0.30 }
+  ];
+  function normGuide(v) { v = String(v || '').toLowerCase(); for (var i = 0; i < GUIDE_MODES.length; i++) if (GUIDE_MODES[i].id === v) return v; return null; }
+  function clampOp(v) { if (isNaN(v)) return null; return Math.max(GM.minOpacity || 0.05, Math.min(GM.maxOpacity || 0.45, Math.round(v * 1000) / 1000)); }
+  var guideMode = normGuide(q.get('guide')), guideOp = clampOp(parseFloat(q.get('op')));
+  try {
+    if (!guideMode) guideMode = normGuide(localStorage.getItem('lucid_ec_guide'));
+    if (guideOp === null) guideOp = clampOp(parseFloat(localStorage.getItem('lucid_ec_guide_op')));
+  } catch (e) {}
+  if (!guideMode) guideMode = normGuide(GM.defaultMode) || 'subtle';
+  if (guideOp === null) guideOp = GM.defaultOpacity || 0.18;
+  function nearestOpPreset(v) {
+    var best = OP_PRESETS[1], bd = 1e9;
+    OP_PRESETS.forEach(function (p) { var d = Math.abs(p.v - v); if (d < bd) { bd = d; best = p; } });
+    return best;
+  }
+  function saveGuidePrefs() {
+    try { localStorage.setItem('lucid_ec_guide', guideMode); localStorage.setItem('lucid_ec_guide_op', String(guideOp)); } catch (e) {}
+  }
+  function renderGuide() {
+    els.guideModes.innerHTML = '';
+    GUIDE_MODES.forEach(function (m) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'srv' + (guideMode === m.id ? ' sel' : '');
+      b.setAttribute('data-guide', m.id);
+      b.innerHTML = '<span><span class="name">' + m.name + '</span></span><span class="meta">' + m.meta + '</span>';
+      b.addEventListener('click', function () { guideMode = m.id; saveGuidePrefs(); render(); });
+      els.guideModes.appendChild(b);
+    });
+    var activeOp = nearestOpPreset(guideOp);
+    els.guideOps.innerHTML = '';
+    OP_PRESETS.forEach(function (p) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = (guideMode === 'subtle' && activeOp.id === p.id) ? 'sel' : '';
+      b.setAttribute('data-op', String(p.v));
+      b.textContent = p.name + ' (' + p.v + ')';
+      b.addEventListener('click', function () { guideOp = p.v; saveGuidePrefs(); render(); });
+      els.guideOps.appendChild(b);
+    });
+    els.guideOpRow.classList.toggle('off', guideMode !== 'subtle');
+    saveGuidePrefs();
+  }
 
   function baseUrl() { return location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, ''); }
   function audienceUrl() { return baseUrl() + 'index.html?room=' + encodeURIComponent(room) + '&b=' + serverIndex; }
-  function magicianUrl() { return baseUrl() + 'magician.html?room=' + encodeURIComponent(room) + '&b=' + serverIndex; }
+  function magicianUrl() {
+    var u = baseUrl() + 'magician.html?room=' + encodeURIComponent(room) + '&b=' + serverIndex + '&guide=' + guideMode;
+    if (guideMode === 'subtle') u += '&op=' + guideOp;
+    return u;
+  }
 
   function render() {
     els.room.textContent = room;
@@ -90,6 +167,7 @@
     try { localStorage.setItem('lucid_ec_server', String(serverIndex)); } catch (e) {}
     var qr = qrcode(0, 'M'); qr.addData(audienceUrl()); qr.make();
     els.qrBox.innerHTML = qr.createSvgTag(4, 2, '관객용 QR', '관객용 QR');
+    renderGuide();
     renderServers();
   }
 
@@ -137,7 +215,18 @@
   CFG.radio.servers.forEach(function (s) { if (s.type === 'ntfy') probeNtfy(s); });
   els.newRoom.addEventListener('click', function () { location.href = 'qr.html'; });
 
-  window.__qr = { room: room, getServerIndex: function () { return serverIndex; }, audienceUrl: audienceUrl };
+  /* 폰 뒤로가기로 돌아왔을 때(bfcache) 마술사 화면의 3연탭으로 바뀐 저장값을 다시 읽어 링크에 반영 */
+  window.addEventListener('pageshow', function (ev) {
+    if (!ev.persisted) return;
+    var sm = null, so = null;
+    try { sm = normGuide(localStorage.getItem('lucid_ec_guide')); so = clampOp(parseFloat(localStorage.getItem('lucid_ec_guide_op'))); } catch (e) {}
+    if (sm) guideMode = sm;
+    if (so !== null) guideOp = so;
+    render();
+  });
+
+  window.__qr = { room: room, getServerIndex: function () { return serverIndex; }, audienceUrl: audienceUrl, magicianUrl: magicianUrl,
+    getGuide: function () { return { mode: guideMode, op: guideOp }; } };
   render();
 })();
 </script>
