@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d12">
+<title>홍석윤 매직 · 관객용 QR</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #0d0d12; color: #f3f1ea; }
+  body { font: 400 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; display: flex; flex-direction: column; align-items: center; padding: 22px 16px 36px; }
+  h1 { font-size: 18px; font-weight: 700; margin: 0 0 2px; letter-spacing: -.01em; }
+  .sub { font-size: 12.5px; opacity: .62; margin-bottom: 16px; text-align: center; }
+  #qrCard { background: #fff; padding: 14px; border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,.5); line-height: 0; }
+  #qrBox svg { width: min(74vw, 340px); height: auto; display: block; }
+  #room { font: 800 34px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .16em; margin: 16px 0 2px; }
+  #roomLabel { font-size: 12px; opacity: .55; }
+  #url { font-size: 11.5px; opacity: .62; word-break: break-all; text-align: center; max-width: 92vw; margin-top: 6px; }
+  .cta { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
+  a.btn, button.btn { appearance: none; border: 0; border-radius: 12px; padding: 13px 18px; font: 700 15px/1 system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+  a.primary { background: #ffd65a; color: #16161c; }
+  a.ghost, button.ghost { background: rgba(255,255,255,.10); color: #f3f1ea; border: 1px solid rgba(255,255,255,.22); }
+  section { width: min(94vw, 460px); margin-top: 24px; }
+  h2 { font-size: 13px; font-weight: 700; opacity: .7; margin: 0 0 8px; letter-spacing: .02em; }
+  .srv { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); color: #f3f1ea; border-radius: 12px; padding: 11px 12px; margin-bottom: 8px; font: 500 14px/1.25 system-ui, sans-serif; cursor: pointer; }
+  .srv.sel { border-color: #ffd65a; background: rgba(255,214,90,.12); }
+  .srv .name { font-weight: 700; }
+  .srv .meta { font-size: 12px; opacity: .72; white-space: nowrap; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #777; margin-right: 6px; vertical-align: 1px; }
+  .dot.ok { background: #5ee38b; } .dot.bad { background: #ff6b6b; } .dot.wait { background: #ffd65a; }
+  .tips { font-size: 12.5px; opacity: .68; line-height: 1.65; padding-left: 18px; margin: 6px 0 0; }
+  .tips b { color: #ffd65a; font-weight: 600; }
+  .opRow { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
+  .opRow .opLabel { font-size: 12px; opacity: .65; white-space: nowrap; }
+  .opRow .opts { display: flex; gap: 6px; flex: 1; }
+  .opRow button { flex: 1; appearance: none; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: #f3f1ea; border-radius: 10px; padding: 9px 6px; font: 600 13px/1 system-ui, sans-serif; cursor: pointer; }
+  .opRow button.sel { border-color: #ffd65a; background: rgba(255,214,90,.14); color: #ffd65a; }
+  .opRow.off { opacity: .35; pointer-events: none; }
+</style>
+</head>
+<body>
+  <h1>관객용 QR</h1>
+  <div class="sub">관객이 카메라로 찍으면 앱 설치 없이 이 방의 사진 화면이 열립니다.</div>
+  <div id="qrCard"><div id="qrBox"></div></div>
+  <div id="roomLabel">방 코드</div>
+  <div id="room">------</div>
+  <div id="url"></div>
+
+  <div class="cta">
+    <a id="goMagician" class="btn primary" href="#">마술사 모드 시작</a>
+    <a id="goAudience" class="btn ghost" href="#" target="_blank" rel="noopener">관객 화면 미리보기</a>
+    <button id="newRoom" class="btn ghost" type="button">새 방 코드</button>
+  </div>
+
+  <section id="guideSec">
+    <h2>마술사 가이드 (폰에서 좌상단 3연탭으로도 바뀜 · 이 기기에 저장)</h2>
+    <div id="guideModes"></div>
+    <div id="guideOpRow" class="opRow"><span class="opLabel">가이드 농도</span><div class="opts" id="guideOps"></div></div>
+    <ul class="tips">
+      <li><b>은은한 가이드(추천)</b>: 모양 스와이프 전엔 깨끗, 스와이프 뒤에만 하단 45%에 아주 옅은 점 격자·라벨. 공연 중 실전용.</li>
+      <li><b>연습 모드</b>: 뚜렷한 4×4 가이드 + 돋보기 미리보기 + 상태 알약.</li>
+      <li><b>완전 투명</b>: 숙련자용 — 화면에 아무것도 안 보임.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>전달 경로 (가입·비용 없음) — 방 하나가 이 경로 하나를 씁니다</h2>
+    <div id="servers"></div>
+    <ul class="tips">
+      <li>관객은 되도록 <b>LTE/5G</b>로 접속하게 하세요. 한 와이파이에 30명 넘게 몰리면 공용 서버의 요청 한도에 걸릴 수 있습니다(그럴 때는 아래 <b>MQTT</b> 경로를 고르세요).</li>
+      <li>ntfy 경로는 서버 캐시 덕분에 <b>확정 후에 QR을 찍은 관객</b>도 최신 카드를 바로 받습니다.</li>
+      <li>방 코드는 열 때마다 새로 만들어집니다(추측 불가). 같은 방을 다시 쓰려면 주소의 <code>?room=</code>을 유지하세요.</li>
+    </ul>
+  </section>
+
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="js/radio.js"></script>
+<script>
+(function () {
+  'use strict';
+  var CFG = window.EYE_CARD_CONFIG;
+  var q = new URLSearchParams(location.search);
+  var room = q.get('room') ? window.EyeRadio.normalizeRoom(q.get('room')) : window.EyeRadio.newRoom();
+  var explicitB = q.get('b') !== null && q.get('b') !== '' ? parseInt(q.get('b'), 10) : null;
+  var serverIndex = (explicitB !== null && !isNaN(explicitB)) ? explicitB : CFG.radio.defaultServer;
+  if (isNaN(serverIndex) || serverIndex < 0 || serverIndex >= CFG.radio.servers.length) serverIndex = CFG.radio.defaultServer;
+  var autoMode = (explicitB === null || isNaN(explicitB));   // 주소에 b= 가 없을 때만 자동 선택(발행 가능한 서버 우선 · 기본 b=0 adminforge). 서버를 직접 누르면 꺼짐
+  var health = {}; // id -> {state:'idle'|'wait'|'ok'|'bad', ms, http, detail}
+
+  try { localStorage.setItem('hsy_ec_last_room', room); } catch (e) {}
+
+  var els = {
+    qrBox: document.getElementById('qrBox'), room: document.getElementById('room'), url: document.getElementById('url'),
+    goMagician: document.getElementById('goMagician'), goAudience: document.getElementById('goAudience'),
+    newRoom: document.getElementById('newRoom'), servers: document.getElementById('servers'),
+    guideModes: document.getElementById('guideModes'), guideOps: document.getElementById('guideOps'), guideOpRow: document.getElementById('guideOpRow')
+  };
+
+  /* ---------- 마술사 가이드 3단계 + 농도 (magician.html에 ?guide=…&op=… 로 전달, localStorage에도 저장) ---------- */
+  var GM = CFG.magician.guide || {};
+  var GUIDE_MODES = [
+    { id: 'subtle', name: '은은한 가이드', meta: '추천 · 공연용' },
+    { id: 'practice', name: '연습 모드', meta: '뚜렷한 가이드+돋보기' },
+    { id: 'hidden', name: '완전 투명', meta: '숙련자용' }
+  ];
+  var OP_PRESETS = [
+    { id: 'weak', name: '약', v: (GM.opacities && GM.opacities.weak) || 0.10 },
+    { id: 'mid', name: '중', v: (GM.opacities && GM.opacities.mid) || 0.18 },
+    { id: 'strong', name: '강', v: (GM.opacities && GM.opacities.strong) || 0.30 }
+  ];
+  function normGuide(v) { v = String(v || '').toLowerCase(); for (var i = 0; i < GUIDE_MODES.length; i++) if (GUIDE_MODES[i].id === v) return v; return null; }
+  function clampOp(v) { if (isNaN(v)) return null; return Math.max(GM.minOpacity || 0.05, Math.min(GM.maxOpacity || 0.45, Math.round(v * 1000) / 1000)); }
+  var guideMode = normGuide(q.get('guide')), guideOp = clampOp(parseFloat(q.get('op')));
+  try {
+    if (!guideMode) guideMode = normGuide(localStorage.getItem('hsy_ec_guide'));
+    if (guideOp === null) guideOp = clampOp(parseFloat(localStorage.getItem('hsy_ec_guide_op')));
+  } catch (e) {}
+  if (!guideMode) guideMode = normGuide(GM.defaultMode) || 'subtle';
+  if (guideOp === null) guideOp = GM.defaultOpacity || 0.18;
+  function nearestOpPreset(v) {
+    var best = OP_PRESETS[1], bd = 1e9;
+    OP_PRESETS.forEach(function (p) { var d = Math.abs(p.v - v); if (d < bd) { bd = d; best = p; } });
+    return best;
+  }
+  function saveGuidePrefs() {
+    try { localStorage.setItem('hsy_ec_guide', guideMode); localStorage.setItem('hsy_ec_guide_op', String(guideOp)); } catch (e) {}
+  }
+  function renderGuide() {
+    els.guideModes.innerHTML = '';
+    GUIDE_MODES.forEach(function (m) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'srv' + (guideMode === m.id ? ' sel' : '');
+      b.setAttribute('data-guide', m.id);
+      b.innerHTML = '<span><span class="name">' + m.name + '</span></span><span class="meta">' + m.meta + '</span>';
+      b.addEventListener('click', function () { guideMode = m.id; saveGuidePrefs(); render(); });
+      els.guideModes.appendChild(b);
+    });
+    var activeOp = nearestOpPreset(guideOp);
+    els.guideOps.innerHTML = '';
+    OP_PRESETS.forEach(function (p) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = (guideMode === 'subtle' && activeOp.id === p.id) ? 'sel' : '';
+      b.setAttribute('data-op', String(p.v));
+      b.textContent = p.name + ' (' + p.v + ')';
+      b.addEventListener('click', function () { guideOp = p.v; saveGuidePrefs(); render(); });
+      els.guideOps.appendChild(b);
+    });
+    els.guideOpRow.classList.toggle('off', guideMode !== 'subtle');
+    saveGuidePrefs();
+  }
+
+  function baseUrl() { return location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, ''); }
+  function audienceUrl() { return baseUrl() + 'index.html?room=' + encodeURIComponent(room) + '&b=' + serverIndex; }
+  function magicianUrl() {
+    var u = baseUrl() + 'magician.html?room=' + encodeURIComponent(room) + '&b=' + serverIndex + '&guide=' + guideMode;
+    if (guideMode === 'subtle') u += '&op=' + guideOp;
+    return u;
+  }
+
+  function render() {
+    els.room.textContent = room;
+    els.url.textContent = audienceUrl();
+    els.goMagician.href = magicianUrl();
+    els.goAudience.href = audienceUrl();
+    try {
+      localStorage.setItem('hsy_ec_server', String(serverIndex));
+      localStorage.setItem('hsy_ec_server_ver', String(CFG.radio.serverOrderVersion || 0));
+    } catch (e) {}
+    var qr = qrcode(0, 'M'); qr.addData(audienceUrl()); qr.make();
+    els.qrBox.innerHTML = qr.createSvgTag(4, 2, '관객용 QR', '관객용 QR');
+    renderGuide();
+    renderServers();
+  }
+
+  function renderServers() {
+    els.servers.innerHTML = '';
+    CFG.radio.servers.forEach(function (s, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'srv' + (i === serverIndex ? ' sel' : '');
+      b.setAttribute('data-server', s.id);
+      var h = health[s.id] || { state: s.type === 'ntfy' ? 'idle' : 'na', ms: 0 };
+      var cls = h.state === 'ok' ? 'ok' : (h.state === 'bad' ? 'bad' : (h.state === 'wait' ? 'wait' : ''));
+      var meta = h.state === 'ok' ? ('발행 OK · ' + h.ms + 'ms')
+        : (h.state === 'bad' ? ('발행 불가' + (h.http ? ' · HTTP ' + h.http : ''))
+        : (h.state === 'wait' ? '확인 중…' : (h.state === 'idle' ? '확인 전' : '폰에서 연결')));
+      if (h.detail) b.title = h.detail;
+      b.innerHTML = '<span><span class="dot ' + cls + '"></span><span class="name">' + s.label + '</span></span><span class="meta">' + meta + '</span>';
+      b.addEventListener('click', function () { autoMode = false; serverIndex = i; render(); probeSelected(); });
+      els.servers.appendChild(b);
+    });
+  }
+
+  /* 서버 확인은 '진짜 발행되는가'를 봐야 합니다.
+     - GET /v1/health 는 200 을 주지만, ntfy.envs.net 처럼 서버 전체 토픽 수 한도(HTTP 429 code 42904)에
+       걸린 서버도 /v1/health 는 정상으로 나옵니다(2027-01-01 실측).
+     - 그래서 이 방이 실제로 쓸 토픽(hsy-ec-<방>)에 POST 한 번을 넣어 발행 가능 여부를 확인합니다.
+       본문 {"probe":1} 은 관객 화면(js/audience.js)이 seq/room 검증에서 무시하므로 안전합니다. */
+  function ntfyTopic() { return (CFG.radio.topicPrefix || 'hsy-ec-') + room; }
+  function probeDetail(r, text) {
+    var code = '';
+    try { var j = JSON.parse(text); if (j && j.code !== undefined) code = String(j.code); } catch (e) {}
+    return 'HTTP ' + r.status + (code ? ' (' + code + ')' : '') + (text ? ' · ' + String(text).slice(0, 120) : '');
+  }
+  function probeNtfy(s, i, cb) {
+    var t0 = performance.now();
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var to = ctrl ? setTimeout(function () { ctrl.abort(); }, 4500) : null;
+    var base = s.base.replace(/\/$/, '');
+    fetch(base + '/' + encodeURIComponent(ntfyTopic()), {
+      method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"probe":1}',
+      cache: 'no-store', signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      return r.text().then(function (t) { return { r: r, t: t }; }, function () { return { r: r, t: '' }; });
+    }).then(function (x) {
+      if (to) clearTimeout(to);
+      if (x.r.ok) health[s.id] = { state: 'ok', ms: Math.round(performance.now() - t0), http: x.r.status, detail: '발행 OK (' + s.base + ')' };
+      else health[s.id] = { state: 'bad', ms: 0, http: x.r.status, detail: probeDetail(x.r, x.t) };
+    }).catch(function () {
+      if (to) clearTimeout(to);
+      health[s.id] = { state: 'bad', ms: 0, http: 0, detail: '응답 없음 (' + s.base + ')' };
+    }).then(function () {
+      renderServers();
+      if (cb) cb(i);
+    });
+  }
+
+  var ntfyIdx = [];
+  CFG.radio.servers.forEach(function (s, i) { if (s.type === 'ntfy') ntfyIdx.push(i); });
+
+  function probeSelected() {
+    var s = CFG.radio.servers[serverIndex];
+    if (!s || s.type !== 'ntfy') return;
+    if (health[s.id] && health[s.id].state !== 'idle') return;
+    health[s.id] = { state: 'wait', ms: 0 };
+    renderServers();
+    probeNtfy(s, serverIndex, function (idx) {
+      if (!autoMode) return;
+      if (health[s.id] && health[s.id].state === 'ok') return;   // 기본(0번 adminforge)이 발행 가능 → 그대로 사용
+      probeNextNtfy(0);                                          // 실패 → 다음 ntfy 서버를 차례로 확인해 발행 가능한 첫 서버로
+    });
+  }
+  function probeNextNtfy(pos) {
+    if (pos >= ntfyIdx.length) return;
+    (function (idx, nextPos) {
+      var s = CFG.radio.servers[idx], h = health[s.id];
+      if (h && h.state === 'ok') { if (idx !== serverIndex) { serverIndex = idx; render(); } return; }
+      if (h && h.state === 'bad') { probeNextNtfy(nextPos); return; }
+      if (h && h.state === 'wait') return;            // 확인 중이면 그 콜백이 이어서 처리
+      health[s.id] = { state: 'wait', ms: 0 };
+      renderServers();
+      probeNtfy(s, idx, function (doneIdx) {
+        var d = CFG.radio.servers[doneIdx];
+        if (health[d.id].state === 'ok') { serverIndex = doneIdx; render(); return; }
+        probeNextNtfy(nextPos);
+      });
+    })(ntfyIdx[pos], pos + 1);
+  }
+
+  els.newRoom.addEventListener('click', function () { location.href = 'qr.html'; });
+
+  /* 폰 뒤로가기로 돌아왔을 때(bfcache) 마술사 화면의 3연탭으로 바뀐 저장값을 다시 읽어 링크에 반영 */
+  window.addEventListener('pageshow', function (ev) {
+    if (!ev.persisted) return;
+    var sm = null, so = null;
+    try { sm = normGuide(localStorage.getItem('hsy_ec_guide')); so = clampOp(parseFloat(localStorage.getItem('hsy_ec_guide_op'))); } catch (e) {}
+    if (sm) guideMode = sm;
+    if (so !== null) guideOp = so;
+    render();
+  });
+
+  window.__qr = { room: room, getServerIndex: function () { return serverIndex; }, audienceUrl: audienceUrl, magicianUrl: magicianUrl,
+    getHealth: function () { return health; }, getGuide: function () { return { mode: guideMode, op: guideOp }; } };
+  render();
+  probeSelected();
+})();
+</script>
+</body>
+</html>
