@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d12">
+<title>루시드매직</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #0d0d12; color: #f3f1ea; }
+  body { font: 400 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; display: flex; flex-direction: column; align-items: center; padding: 22px 16px 36px; }
+  h1 { font-size: 18px; font-weight: 700; margin: 0 0 2px; letter-spacing: -.01em; }
+  .sub { font-size: 12.5px; opacity: .62; margin-bottom: 16px; text-align: center; }
+  #qrCard { background: #fff; padding: 14px; border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,.5); line-height: 0; }
+  #qrBox svg { width: min(74vw, 340px); height: auto; display: block; }
+  #room { font: 800 34px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .16em; margin: 16px 0 2px; }
+  #roomLabel { font-size: 12px; opacity: .55; }
+  #url { font-size: 11.5px; opacity: .62; word-break: break-all; text-align: center; max-width: 92vw; margin-top: 6px; }
+  .cta { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
+  a.btn, button.btn { appearance: none; border: 0; border-radius: 12px; padding: 13px 18px; font: 700 15px/1 system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+  a.primary { background: #ffd65a; color: #16161c; }
+  a.ghost, button.ghost { background: rgba(255,255,255,.10); color: #f3f1ea; border: 1px solid rgba(255,255,255,.22); }
+  section { width: min(94vw, 460px); margin-top: 24px; }
+  h2 { font-size: 13px; font-weight: 700; opacity: .7; margin: 0 0 8px; letter-spacing: .02em; }
+  .srv { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); color: #f3f1ea; border-radius: 12px; padding: 11px 12px; margin-bottom: 8px; font: 500 14px/1.25 system-ui, sans-serif; cursor: pointer; }
+  .srv.sel { border-color: #ffd65a; background: rgba(255,214,90,.12); }
+  .srv .name { font-weight: 700; }
+  .srv .meta { font-size: 12px; opacity: .72; white-space: nowrap; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #777; margin-right: 6px; vertical-align: 1px; }
+  .dot.ok { background: #5ee38b; } .dot.bad { background: #ff6b6b; } .dot.wait { background: #ffd65a; }
+  .tips { font-size: 12.5px; opacity: .68; line-height: 1.65; padding-left: 18px; margin: 6px 0 0; }
+  .tips b { color: #ffd65a; font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>관객용 QR</h1>
+  <div class="sub">관객이 카메라로 찍으면 앱 설치 없이 이 방의 사진 화면이 열립니다.</div>
+  <div id="qrCard"><div id="qrBox"></div></div>
+  <div id="roomLabel">방 코드</div>
+  <div id="room">------</div>
+  <div id="url"></div>
+
+  <div class="cta">
+    <a id="goMagician" class="btn primary" href="#">마술사 모드 시작</a>
+    <a id="goAudience" class="btn ghost" href="#" target="_blank" rel="noopener">관객 화면 미리보기</a>
+    <button id="newRoom" class="btn ghost" type="button">새 방 코드</button>
+  </div>
+
+  <section>
+    <h2>전달 경로 (가입·비용 없음) — 방 하나가 이 경로 하나를 씁니다</h2>
+    <div id="servers"></div>
+    <ul class="tips">
+      <li>관객은 되도록 <b>LTE/5G</b>로 접속하게 하세요. 한 와이파이에 30명 넘게 몰리면 공용 서버의 요청 한도에 걸릴 수 있습니다(그럴 때는 아래 <b>MQTT</b> 경로를 고르세요).</li>
+      <li>ntfy 경로는 서버 캐시 덕분에 <b>확정 후에 QR을 찍은 관객</b>도 최신 카드를 바로 받습니다.</li>
+      <li>방 코드는 열 때마다 새로 만들어집니다(추측 불가). 같은 방을 다시 쓰려면 주소의 <code>?room=</code>을 유지하세요.</li>
+    </ul>
+  </section>
+
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="js/radio.js"></script>
+<script>
+(function () {
+  'use strict';
+  var CFG = window.EYE_CARD_CONFIG;
+  var q = new URLSearchParams(location.search);
+  var room = q.get('room') ? window.EyeRadio.normalizeRoom(q.get('room')) : window.EyeRadio.newRoom();
+  var explicitB = q.get('b') !== null && q.get('b') !== '' ? parseInt(q.get('b'), 10) : null;
+  var serverIndex = (explicitB !== null && !isNaN(explicitB)) ? explicitB : CFG.radio.defaultServer;
+  var health = {}; // id -> {state:'wait'|'ok'|'bad', ms}
+
+  try { localStorage.setItem('lucid_ec_last_room', room); } catch (e) {}
+
+  var els = {
+    qrBox: document.getElementById('qrBox'), room: document.getElementById('room'), url: document.getElementById('url'),
+    goMagician: document.getElementById('goMagician'), goAudience: document.getElementById('goAudience'),
+    newRoom: document.getElementById('newRoom'), servers: document.getElementById('servers')
+  };
+
+  function baseUrl() { return location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, ''); }
+  function audienceUrl() { return baseUrl() + 'index.html?room=' + encodeURIComponent(room) + '&b=' + serverIndex; }
+  function magicianUrl() { return baseUrl() + 'magician.html?room=' + encodeURIComponent(room) + '&b=' + serverIndex; }
+
+  function render() {
+    els.room.textContent = room;
+    els.url.textContent = audienceUrl();
+    els.goMagician.href = magicianUrl();
+    els.goAudience.href = audienceUrl();
+    try { localStorage.setItem('lucid_ec_server', String(serverIndex)); } catch (e) {}
+    var qr = qrcode(0, 'M'); qr.addData(audienceUrl()); qr.make();
+    els.qrBox.innerHTML = qr.createSvgTag(4, 2, '관객용 QR', '관객용 QR');
+    renderServers();
+  }
+
+  function renderServers() {
+    els.servers.innerHTML = '';
+    CFG.radio.servers.forEach(function (s, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'srv' + (i === serverIndex ? ' sel' : '');
+      var h = health[s.id] || { state: s.type === 'ntfy' ? 'wait' : 'na', ms: 0 };
+      var cls = h.state === 'ok' ? 'ok' : (h.state === 'bad' ? 'bad' : (h.state === 'wait' ? 'wait' : ''));
+      var meta = h.state === 'ok' ? ('연결 ' + h.ms + 'ms') : (h.state === 'bad' ? '응답 없음' : (h.state === 'wait' ? '확인 중…' : '폰에서 연결'));
+      b.innerHTML = '<span><span class="dot ' + cls + '"></span><span class="name">' + s.label + '</span></span><span class="meta">' + meta + '</span>';
+      b.addEventListener('click', function () { serverIndex = i; render(); });
+      els.servers.appendChild(b);
+    });
+  }
+
+  function probeNtfy(s) {
+    var t0 = performance.now();
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var to = ctrl ? setTimeout(function () { ctrl.abort(); }, 4500) : null;
+    fetch(s.base + '/v1/health', { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(function () { if (to) clearTimeout(to); health[s.id] = { state: 'ok', ms: Math.round(performance.now() - t0) }; })
+      .catch(function () { if (to) clearTimeout(to); health[s.id] = { state: 'bad', ms: 0 }; })
+      .then(function () {
+        if (explicitB === null && !probeNtfy.done) {
+          // 자동 선택: 응답 있는 첫 ntfy 서버
+          var anyOk = CFG.radio.servers.some(function (x) { return health[x.id] && health[x.id].state === 'ok'; });
+          var allDone = CFG.radio.servers.filter(function (x) { return x.type === 'ntfy'; }).every(function (x) { return health[x.id] && health[x.id].state !== 'wait'; });
+          if (allDone) {
+            probeNtfy.done = true;
+            if (anyOk) {
+              var best = 0, bestMs = 1e9;
+              CFG.radio.servers.forEach(function (x, i) { if (health[x.id] && health[x.id].state === 'ok' && health[x.id].ms < bestMs) { bestMs = health[x.id].ms; best = i; } });
+              serverIndex = best; render();
+            }
+          }
+        }
+        renderServers();
+      });
+  }
+
+  CFG.radio.servers.forEach(function (s) { if (s.type === 'ntfy') probeNtfy(s); });
+  els.newRoom.addEventListener('click', function () { location.href = 'qr.html'; });
+
+  window.__qr = { room: room, getServerIndex: function () { return serverIndex; }, audienceUrl: audienceUrl };
+  render();
+})();
+</script>
+</body>
+</html>
