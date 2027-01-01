@@ -16,7 +16,15 @@
   body { font: 400 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; display: flex; flex-direction: column; align-items: center; padding: 22px 16px 36px; }
   h1 { font-size: 18px; font-weight: 700; margin: 0 0 2px; letter-spacing: -.01em; }
   .sub { font-size: 12.5px; opacity: .62; margin-bottom: 16px; text-align: center; }
-  #qrCard { background: #fff; padding: 14px; border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,.5); line-height: 0; }
+  #qrCard { background: #fff; padding: 14px; border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,.5); line-height: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  #qrCard:focus-visible { outline: 3px solid #ffd65a; outline-offset: 4px; }
+  #qrHint { font-size: 11.5px; opacity: .45; margin-top: 8px; }
+  #qrFull { position: fixed; inset: 0; z-index: 9999; background: #000; display: none; align-items: center; justify-content: center; opacity: 0; transition: opacity .2s ease; }
+  #qrFull.open { display: flex; }
+  #qrFull.show { opacity: 1; }
+  #qrFullCard { background: #fff; padding: 18px; border-radius: 24px; width: min(88vw, 88vh, 480px); height: min(88vw, 88vh, 480px); display: flex; align-items: center; justify-content: center; line-height: 0; box-shadow: 0 12px 48px rgba(0,0,0,.6); }
+  #qrFullCard svg { width: 100%; height: 100%; display: block; }
+  body.qr-locked { overflow: hidden; }
   #qrBox svg { width: min(74vw, 340px); height: auto; display: block; }
   #room { font: 800 34px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .16em; margin: 16px 0 2px; }
   #roomLabel { font-size: 12px; opacity: .55; }
@@ -46,7 +54,8 @@
 <body>
   <h1>관객용 QR</h1>
   <div class="sub">관객이 카메라로 찍으면 앱 설치 없이 이 방의 사진 화면이 열립니다.</div>
-  <div id="qrCard"><div id="qrBox"></div></div>
+  <div id="qrCard" role="button" tabindex="0" aria-label="QR 크게 보기"><div id="qrBox"></div></div>
+  <div id="qrHint">QR을 누르면 크게 띄워져요</div>
   <div id="roomLabel">방 코드</div>
   <div id="room">------</div>
   <div id="url"></div>
@@ -78,6 +87,8 @@
     </ul>
   </section>
 
+  <div id="qrFull"><div id="qrFullCard"></div></div>
+
 <script src="config.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="js/radio.js"></script>
@@ -99,7 +110,8 @@
     qrBox: document.getElementById('qrBox'), room: document.getElementById('room'), url: document.getElementById('url'),
     goMagician: document.getElementById('goMagician'), goAudience: document.getElementById('goAudience'),
     newRoom: document.getElementById('newRoom'), servers: document.getElementById('servers'),
-    guideModes: document.getElementById('guideModes'), guideOps: document.getElementById('guideOps'), guideOpRow: document.getElementById('guideOpRow')
+    guideModes: document.getElementById('guideModes'), guideOps: document.getElementById('guideOps'), guideOpRow: document.getElementById('guideOpRow'),
+    qrCard: document.getElementById('qrCard'), qrFull: document.getElementById('qrFull'), qrFullCard: document.getElementById('qrFullCard')
   };
 
   /* ---------- 마술사 가이드 3단계 + 농도 (magician.html에 ?guide=…&op=… 로 전달, localStorage에도 저장) ---------- */
@@ -176,6 +188,7 @@
     } catch (e) {}
     var qr = qrcode(0, 'M'); qr.addData(audienceUrl()); qr.make();
     els.qrBox.innerHTML = qr.createSvgTag(4, 2, '관객용 QR', '관객용 QR');
+    if (els.qrFull.classList.contains('open')) fillFullQr();   // 전체화면이 열려 있으면 서버/방 변경을 바로 반영
     renderGuide();
     renderServers();
   }
@@ -264,6 +277,48 @@
       });
     })(ntfyIdx[pos], pos + 1);
   }
+
+  /* ---------- 전체화면 깔끔 QR 모드: QR 카드를 탭하면 큰 흰 카드 + QR만 있는 검정 오버레이 ---------- */
+  function fillFullQr() {
+    var src = els.qrBox.querySelector('svg');
+    if (!src) return;
+    var svg = src.cloneNode(true);
+    svg.removeAttribute('role');
+    svg.removeAttribute('aria-labelledby');
+    svg.setAttribute('aria-hidden', 'true');
+    Array.prototype.forEach.call(svg.querySelectorAll('title, description'), function (n) { n.parentNode.removeChild(n); });  // 툴팁·설명 문구 제거(텍스트 0개)
+    els.qrFullCard.innerHTML = '';
+    els.qrFullCard.appendChild(svg);
+  }
+  var qrFullTimer = null;
+  function openFullQr() {
+    if (!els.qrBox.querySelector('svg')) return;
+    if (qrFullTimer) { clearTimeout(qrFullTimer); qrFullTimer = null; }
+    fillFullQr();
+    els.qrFull.classList.remove('show');
+    els.qrFull.classList.add('open');
+    document.body.classList.add('qr-locked');
+    void els.qrFull.offsetWidth;   // 페이드인 시작
+    els.qrFull.classList.add('show');
+  }
+  function closeFullQr() {
+    if (!els.qrFull.classList.contains('open') || !els.qrFull.classList.contains('show')) return;
+    els.qrFull.classList.remove('show');
+    document.body.classList.remove('qr-locked');
+    qrFullTimer = setTimeout(function () {
+      qrFullTimer = null;
+      els.qrFull.classList.remove('open');
+      els.qrFullCard.innerHTML = '';
+    }, 220);
+  }
+  els.qrCard.addEventListener('click', openFullQr);
+  els.qrCard.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFullQr(); }
+  });
+  els.qrFull.addEventListener('click', closeFullQr);
+  document.addEventListener('keydown', function (e) {
+    if ((e.key === 'Escape' || e.key === 'Esc') && els.qrFull.classList.contains('open')) closeFullQr();
+  });
 
   els.newRoom.addEventListener('click', function () { location.href = 'qr.html'; });
 
