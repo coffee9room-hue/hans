@@ -96,7 +96,9 @@
   var qrUrl = document.getElementById('qrUrl');
   var qrStatus = document.getElementById('qrStatus');
 
-  var stage = window.EyeStage.create(canvas, { gestures: false, calibrate: calibrate });
+  /* 마술사 화면은 미리보기 용도라 확대 연동 페이드인(zoomReveal)을 끈다 → 연습 모드에서 1x 여도 카드가 그대로 보임.
+     (관객 화면 index.html 은 기본 적용: 2.5x 부터 서서히, 6x 이상에서 완전히 드러남) */
+  var stage = window.EyeStage.create(canvas, { gestures: false, calibrate: calibrate, zoomReveal: false });
 
   /* ---------- 상태 ---------- */
   var st = { suit: null, rank: null };   // 아직 확정하지 않은 현재 선택

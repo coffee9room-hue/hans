@@ -95,9 +95,9 @@
 
     // 종이 바탕
     var g = ctx.createLinearGradient(0, 0, W * 0.35, CARD_H);
-    g.addColorStop(0, '#fffdf7');
+    g.addColorStop(0, '#f7f3e8');
     g.addColorStop(0.55, CFG.card.paper);
-    g.addColorStop(1, '#ece4d2');
+    g.addColorStop(1, '#cbc4b4');
     roundRectPath(ctx, 3, 3, W - 6, CARD_H - 6, W * CFG.card.cornerRatio);
     ctx.fillStyle = g; ctx.fill();
     // 테두리
