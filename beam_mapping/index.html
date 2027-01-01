@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="간판·인테리어·공연용 초간단 웹 프로젝션 맵핑(빔 맵핑) 스튜디오 — 면을 4모서리로 원근 변형하고 이미지·영상·텍스트·네온을 투사">
+<title>BEAM MAP — 웹 빔 맵핑 스튜디오</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230a0f18'/%3E%3Crect x='4' y='9' width='5' height='6' rx='1.2' fill='%233ee6ff'/%3E%3Cpath d='M10 12l10-5.5v11z' fill='%238b7bff'/%3E%3C/svg%3E">
+<style>
+/* ============================================================
+   BEAM MAP — 웹 빔 맵핑 스튜디오 (단일 파일)
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#000000;
+  --panel:rgba(13,16,24,.88);
+  --panel-solid:#0d1018;
+  --line:rgba(255,255,255,.085);
+  --line-strong:rgba(255,255,255,.16);
+  --txt:#e9eef7;
+  --dim:#8a94a8;
+  --accent:#3ee6ff;
+  --accent-2:#8b7bff;
+  --warn:#ffb454;
+  --danger:#ff6b86;
+  --font:'Pretendard Variable','Pretendard','SUIT','Noto Sans KR','Noto Sans CJK KR','Malgun Gothic','Apple SD Gothic Neo','Segoe UI',system-ui,sans-serif;
+  --mono:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;
+}
+html,body{height:100%}
+body{
+  margin:0;background:#000;color:var(--txt);
+  font-family:var(--font);font-size:13px;line-height:1.35;
+  overflow:hidden;overscroll-behavior:none;
+  -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;
+  user-select:none;-webkit-user-select:none;
+}
+button,input,select{font-family:inherit;color:inherit}
+button{cursor:pointer}
+kbd{font-family:var(--mono);font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.12);color:#dfe9f7}
+
+/* ---------- 무대(투사 캔버스) : 순수 검정 ---------- */
+#stage{position:fixed;inset:0;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#layers{position:absolute;inset:0;z-index:1}
+.surface{
+  position:absolute;left:0;top:0;transform-origin:0 0;
+  width:1600px;height:900px;
+  pointer-events:auto;cursor:move;
+  will-change:transform;
+}
+.surface .inner{position:absolute;inset:0;transform-origin:50% 50%}
+.surface.geom-invalid{outline:2px dashed rgba(255,107,134,.8);outline-offset:0}
+body.projection .surface{pointer-events:none !important;cursor:default}
+body.dragging,body.dragging *{cursor:grabbing !important}
+
+/* ---------- 오버레이(모서리 핸들) ---------- */
+#overlay{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;overflow:visible;touch-action:none}
+#overlay .hit{pointer-events:all;cursor:grab}
+#overlay .vh,#overlay .vh-sel,#overlay .vh-dot{pointer-events:none}
+body.projection #overlay{display:none !important}
+
+/* ---------- 정렬 가이드(G) ---------- */
+#guides{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;display:none}
+body.guides-on #guides{display:block}
+body.projection #guides{display:none !important}
+
+/* ---------- 투사 모드 복귀 트리거(거의 투명) ---------- */
+#projHot{
+  position:fixed;top:0;right:0;width:52px;height:52px;z-index:15;
+  border:0;background:transparent;display:none;cursor:pointer;touch-action:manipulation;
+}
+#projHot::after{
+  content:'';position:absolute;top:10px;right:10px;width:12px;height:12px;border-radius:50%;
+  background:transparent;transition:background .2s,transform .2s;
+}
+#projHot:hover::after,#projHot:focus-visible::after{background:rgba(255,255,255,.55);transform:scale(1.35)}
+body.projection #projHot{display:block}
+
+/* ---------- 상단 툴바 ---------- */
+#topbar{
+  position:fixed;top:10px;left:12px;right:12px;z-index:20;
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+}
+.tb-group{
+  display:flex;align-items:center;gap:5px;padding:6px 7px;
+  background:var(--panel);border:1px solid var(--line);border-radius:16px;
+  -webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);
+  box-shadow:0 12px 34px rgba(0,0,0,.5);
+}
+.tb-fill{flex:1 1 0;min-width:0}
+.tb-sep{width:1px;height:20px;background:rgba(255,255,255,.10);margin:0 3px;flex:none}
+.brand{display:flex;align-items:center;gap:8px;padding:0 6px 0 4px}
+.brand-mark{display:inline-flex;width:28px;height:28px;border-radius:9px;align-items:center;justify-content:center;
+  background:linear-gradient(140deg,rgba(62,230,255,.16),rgba(139,123,255,.16));border:1px solid rgba(62,230,255,.25)}
+.brand-text{display:flex;flex-direction:column;line-height:1.1}
+.brand-text b{font-size:12.5px;font-weight:900;letter-spacing:.12em;color:#f4f8ff}
+.brand-text i{font-style:normal;font-size:10px;color:#7e8aa2;letter-spacing:.02em;margin-top:2px}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:34px;padding:0 11px;border-radius:11px;
+  border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.045);
+  color:#e9eef7;font-weight:600;font-size:12.5px;line-height:1;white-space:nowrap;
+  transition:background .15s,border-color .15s,transform .06s,color .15s,box-shadow .15s;
+}
+.btn:hover{background:rgba(255,255,255,.095);border-color:var(--line-strong)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.32;cursor:default;pointer-events:none}
+.btn .ic{flex:none}
+.btn.primary{background:linear-gradient(135deg,#38e1ff,#7c8bff);border-color:transparent;color:#05121c;font-weight:800;box-shadow:0 6px 18px rgba(56,225,255,.22)}
+.btn.primary:hover{filter:brightness(1.08);background:linear-gradient(135deg,#38e1ff,#7c8bff)}
+.btn.accent{background:linear-gradient(135deg,#12c8e6,#5b5ef0);border-color:transparent;color:#fff;font-weight:800;box-shadow:0 6px 20px rgba(48,170,255,.32)}
+.btn.accent:hover{filter:brightness(1.1)}
+.btn.on{border-color:rgba(62,230,255,.62);background:rgba(62,230,255,.15);color:#a6f4ff}
+
+/* ---------- 좌측 속성 패널 ---------- */
+#panel{
+  position:fixed;left:12px;top:64px;bottom:54px;width:340px;z-index:20;
+  background:var(--panel);border:1px solid var(--line);border-radius:18px;
+  -webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%);
+  box-shadow:0 26px 70px rgba(0,0,0,.6);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.panel-scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:14px 14px 16px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+.panel-scroll::-webkit-scrollbar{width:8px}
+.panel-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:99px}
+.panel-empty{display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:46px 18px;color:var(--dim)}
+.pe-ic{opacity:.55;color:var(--accent)}
+.pe-t{font-weight:800;font-size:14px;color:#dfe8f7}
+.pe-s{font-size:12px;line-height:1.5}
+.panel-body{display:flex;flex-direction:column;gap:14px}
+
+.p-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.p-title{display:flex;align-items:center;gap:7px;font-weight:800;font-size:13px;color:#f2f7ff;letter-spacing:.01em}
+.p-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.p-idx{font:600 11px var(--mono);color:#8fe7ff;background:rgba(62,230,255,.12);padding:2px 7px;border-radius:99px;border:1px solid rgba(62,230,255,.25)}
+.p-hidden{font-size:11px;font-weight:700;color:#ffd9a0;background:rgba(255,180,84,.14);border:1px solid rgba(255,180,84,.4);padding:3px 8px;border-radius:99px}
+.name-input{
+  width:100%;height:34px;border-radius:11px;border:1px solid rgba(255,255,255,.09);
+  background:rgba(255,255,255,.04);color:#f4f8ff;font-weight:700;font-size:13.5px;padding:0 11px;
+  transition:border-color .15s,background .15s;
+}
+.name-input:focus{outline:none;border-color:rgba(62,230,255,.65);background:rgba(62,230,255,.07)}
+
+.sec{padding-top:12px;border-top:1px solid rgba(255,255,255,.06)}
+.sec-title{display:flex;align-items:center;gap:6px;font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#7c88a0;margin-bottom:9px}
+.sec-title::before{content:'';width:4px;height:4px;border-radius:50%;background:var(--accent);flex:none}
+.sec-count{font:700 10.5px var(--mono);color:#9feaff;background:rgba(62,230,255,.1);border-radius:99px;padding:1px 6px;letter-spacing:0}
+.sec-hint{margin-left:auto;font-weight:500;letter-spacing:0;font-size:10.5px;color:#667188}
+
+/* 레이어 목록 */
+.layer-list{display:flex;flex-direction:column;gap:3px}
+.li{display:flex;align-items:center;gap:6px;padding:4px 5px 4px 4px;border-radius:10px;border:1px solid transparent;cursor:pointer;transition:background .12s,border-color .12s}
+.li:hover{background:rgba(255,255,255,.045)}
+.li.sel{background:rgba(62,230,255,.11);border-color:rgba(62,230,255,.38)}
+.li.off .li-name{opacity:.42;text-decoration:line-through}
+.li-ic{display:inline-flex;color:#6fd8ff;flex:none;width:20px;justify-content:center}
+.li-name{flex:1;min-width:0;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li-btn{width:26px;height:26px;border-radius:8px;border:0;background:transparent;color:#8f9bb1;display:inline-flex;align-items:center;justify-content:center;flex:none;transition:background .12s,color .12s}
+.li-btn:hover{background:rgba(255,255,255,.09);color:#fff}
+.li-btn:disabled{opacity:.22;pointer-events:none}
+.li.off .eye{color:#c58a4d}
+
+/* 내용 종류 탭 */
+.type-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.tbtn{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  padding:9px 1px 7px;border-radius:12px;border:1px solid rgba(255,255,255,.075);
+  background:rgba(255,255,255,.03);color:#a7b2c6;font-weight:700;font-size:10.5px;
+  transition:background .15s,border-color .15s,color .15s;
+}
+.tbtn:hover{background:rgba(255,255,255,.07);color:#e6eefc}
+.tbtn.active{background:linear-gradient(180deg,rgba(62,230,255,.2),rgba(124,139,255,.12));border-color:rgba(62,230,255,.62);color:#e3fbff;box-shadow:0 0 0 1px rgba(62,230,255,.2) inset}
+.tbtn .ic{width:18px;height:18px}
+
+.opts{display:flex;flex-direction:column;gap:7px;margin-top:11px}
+.opts:first-child{margin-top:0}
+.row{display:flex;align-items:center;gap:10px;min-height:30px}
+.rlab{flex:none;width:68px;font-size:12px;color:#a9b4c8;letter-spacing:.01em}
+.row.range input[type=range]{flex:1;min-width:0;accent-color:var(--accent);height:22px;cursor:pointer}
+.rval{flex:none;width:48px;text-align:right;font:600 11.5px var(--mono);color:#e2ebf9}
+.row.color input[type=color]{width:42px;height:26px;padding:0;border:1px solid rgba(255,255,255,.16);border-radius:8px;background:none;cursor:pointer;-webkit-appearance:none;appearance:none}
+.row.color input[type=color]::-webkit-color-swatch-wrapper{padding:2px}
+.row.color input[type=color]::-webkit-color-swatch{border:0;border-radius:6px}
+.row.color .rval{text-align:left;flex:1}
+.row.check{gap:8px;cursor:pointer}
+.row.check input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+.chead{font-size:12px;color:#c3cddd}
+.pills{display:flex;gap:4px;flex-wrap:wrap;min-width:0}
+.pill{height:28px;padding:0 9px;border-radius:9px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.035);color:#aab6ca;font-weight:600;font-size:11.5px;white-space:nowrap;transition:background .12s,border-color .12s,color .12s}
+.pill:hover{background:rgba(255,255,255,.08);color:#e9f1ff}
+.pill.active{background:rgba(62,230,255,.17);border-color:rgba(62,230,255,.66);color:#b3f5ff}
+.row.sel select{flex:1;min-width:0;height:30px;border-radius:9px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:#e9eef7;font-size:12px;font-weight:600;padding:0 8px;cursor:pointer}
+.row.sel select:focus{outline:none;border-color:rgba(62,230,255,.6)}
+.row.text input[type=text]{flex:1;min-width:0;height:32px;border-radius:9px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:#fff;font-size:12.5px;font-weight:600;padding:0 10px}
+.row.text input[type=text]:focus{outline:none;border-color:rgba(62,230,255,.65);background:rgba(62,230,255,.06)}
+.btn.block{width:100%;height:36px;font-size:12.5px}
+.file-line{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#9fabc0;padding:0 2px;min-width:0}
+.file-line b{color:#e6eefc;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+.hint-line{font-size:11px;color:#77839a;line-height:1.5;padding:0 2px}
+.hint-line em{font-style:normal;color:#ffce8a}
+.row.btns{gap:6px;flex-wrap:wrap}
+.btn.sm{height:30px;padding:0 10px;font-size:11.5px;border-radius:9px}
+
+.panel-note{
+  margin-top:2px;padding:10px 11px;border-radius:11px;font-size:11px;line-height:1.55;color:#8391a8;
+  background:rgba(255,255,255,.028);border:1px solid rgba(255,255,255,.06);
+}
+.panel-note b{color:#b9c6da;font-weight:700}
+
+/* ---------- 하단 도움말 ---------- */
+#helpbar{
+  position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;
+  display:flex;align-items:center;gap:10px;padding:7px 16px;
+  background:rgba(13,16,24,.82);border:1px solid var(--line);border-radius:999px;
+  color:#8592a8;font-size:11.5px;white-space:nowrap;
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  box-shadow:0 10px 30px rgba(0,0,0,.45);
+}
+#helpbar span{display:inline-flex;align-items:center;gap:5px}
+#helpbar em{font-style:normal;color:#6e7b93;margin-left:2px}
+#helpbar .dot{color:#3d475c}
+
+/* ---------- 토스트 ---------- */
+#toasts{position:fixed;left:50%;bottom:62px;transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+.toast{padding:10px 16px;border-radius:999px;background:rgba(15,19,29,.95);border:1px solid rgba(62,230,255,.38);color:#e8f5ff;font-weight:600;font-size:12.5px;box-shadow:0 12px 34px rgba(0,0,0,.55);opacity:0;transform:translateY(8px);transition:opacity .22s,transform .22s;max-width:86vw;text-align:center}
+.toast.show{opacity:1;transform:none}
+.toast.warn{border-color:rgba(255,180,84,.65);color:#ffe4bd}
+.toast.info{border-color:rgba(255,255,255,.24);color:#e9eef7}
+
+/* ---------- 면 안쪽 콘텐츠 ---------- */
+.grid-canvas{display:block;width:100%;height:100%}
+
+.neon-frame{position:absolute;inset:0;border-style:solid;border-color:#00e5ff;box-sizing:border-box;pointer-events:none}
+.neon-frame.m-pulse{animation-name:neonPulse;animation-timing-function:ease-in-out;animation-iteration-count:infinite}
+.neon-frame.m-blink{animation-name:neonBlink;animation-timing-function:linear;animation-iteration-count:infinite}
+@keyframes neonPulse{0%,100%{opacity:1}50%{opacity:.34}}
+@keyframes neonBlink{0%,44%{opacity:1}50%,94%{opacity:.07}100%{opacity:1}}
+
+.text-wrap{position:absolute;inset:0;display:flex;align-items:center}
+.text-wrap.mo-scrollL,.text-wrap.mo-scrollR{overflow:hidden;justify-content:flex-start}
+.text-wrap.mo-pulse,.text-wrap.mo-static{overflow:visible;justify-content:center}
+.text-track{white-space:nowrap;line-height:1.08;font-weight:900;letter-spacing:.01em;will-change:transform;display:inline-block}
+.mo-scrollL .text-track{animation-name:textScrollL;animation-timing-function:linear;animation-iteration-count:infinite}
+.mo-scrollR .text-track{animation-name:textScrollR;animation-timing-function:linear;animation-iteration-count:infinite}
+.mo-pulse .text-track,.mo-static .text-track{display:block;width:100%;text-align:center}
+.mo-pulse .text-track{animation-name:textPulse;animation-timing-function:ease-in-out;animation-iteration-count:infinite}
+@keyframes textScrollL{from{transform:translateX(1600px)}to{transform:translateX(-100%)}}
+@keyframes textScrollR{from{transform:translateX(-100%)}to{transform:translateX(1600px)}}
+@keyframes textPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.05);opacity:.84}}
+
+.media{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
+.media-empty{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  border:3px dashed rgba(255,255,255,.26);border-radius:34px;background:rgba(10,14,22,.6);
+  color:#cfd8ea;text-align:center;padding:30px;box-sizing:border-box;
+}
+.me-icon{opacity:.7;color:var(--accent);display:flex}
+.me-icon svg{width:78px;height:78px}
+.me-title{font-size:52px;font-weight:900;letter-spacing:-.01em;color:#e8f0ff}
+.me-sub{font-size:27px;line-height:1.45;color:#8c9cb6;max-width:78%}
+.media-empty .btn{font-size:31px;height:auto;padding:18px 34px;border-radius:999px;pointer-events:auto}
+
+/* ---------- 반응형 ---------- */
+@media (max-width:1180px){
+  .tb-right .btn .lbl{display:none}
+  .brand-text i{display:none}
+}
+@media (max-width:860px){
+  #topbar{left:8px;right:8px;top:8px;gap:6px}
+  .tb-group{padding:4px 5px;gap:4px;border-radius:14px}
+  .brand{display:none}
+  .btn{height:38px;padding:0 10px}
+  .btn .lbl{display:none}
+  .btn .lbl.keep{display:inline}
+  .tb-sep{display:none}
+  #panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:46vh;border-radius:18px}
+  #helpbar{display:none}
+  #toasts{bottom:auto;top:64px}
+  .rlab{width:74px}
+}
+body.projection #topbar,body.projection #panel,body.projection #helpbar,body.projection #toasts{display:none !important}
+</style>
+</head>
+<body>
+
+<!-- ===================== 무대 ===================== -->
+<div id="stage" aria-label="투사 무대">
+  <div id="layers"></div>
+  <svg id="guides" aria-hidden="true"></svg>
+  <svg id="overlay" aria-hidden="true"></svg>
+</div>
+<button id="projHot" type="button" title="편집 화면으로 돌아오기 (H)" aria-label="편집 화면으로 돌아오기"></button>
+
+<!-- ===================== 상단 툴바 ===================== -->
+<header id="topbar">
+  <div class="tb-group tb-left">
+    <div class="brand" title="BEAM MAP — 웹 빔 맵핑 스튜디오">
+      <span class="brand-mark">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="url(#blg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <defs><linearGradient id="blg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3ee6ff"/><stop offset="1" stop-color="#9b7bff"/></linearGradient></defs>
+          <rect x="2.5" y="8.5" width="5.5" height="7" rx="1.5"/>
+          <path d="M8 12l12.5-6.5v13z" stroke-dasharray="3 2.6"/>
+        </svg>
+      </span>
+      <span class="brand-text"><b>BEAM MAP</b><i>빔 맵핑 스튜디오</i></span>
+    </div>
+    <span class="tb-sep"></span>
+    <button id="btnAdd" class="btn primary" type="button" title="새 면 추가">
+      <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span class="lbl keep">면 추가</span>
+    </button>
+    <button id="btnDup" class="btn" type="button" title="선택한 면 복제">
+      <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span class="lbl">복제</span>
+    </button>
+    <button id="btnDel" class="btn" type="button" title="선택한 면 삭제">
+      <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span class="lbl">삭제</span>
+    </button>
+  </div>
+  <div class="tb-fill"></div>
+  <div class="tb-group tb-right">
+    <button id="btnGuides" class="btn" type="button" title="정렬 가이드 격자 (G)" aria-pressed="false">
+      <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18" opacity=".7"/></svg><span class="lbl">격자</span>
+    </button>
+    <button id="btnDemo" class="btn" type="button" title="예시 장면 불러오기">
+      <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3z"/></svg><span class="lbl">예시</span>
+    </button>
+    <span class="tb-sep"></span>
+    <button id="btnExport" class="btn" type="button" title="JSON 파일로 저장">
+      <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span class="lbl">JSON 저장</span>
+    </button>
+    <button id="btnImport" class="btn" type="button" title="JSON 파일 불러오기">
+      <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span class="lbl">JSON 불러오기</span>
+    </button>
+    <span class="tb-sep"></span>
+    <button id="btnFull" class="btn" type="button" title="전체화면 (F)">
+      <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg><span class="lbl">전체화면</span>
+    </button>
+    <button id="btnProj" class="btn accent" type="button" title="UI를 숨기고 순수 투사 화면으로 (H)">
+      <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3.5 21 12 6 20.5"/></svg><span class="lbl keep">투사 시작</span>
+    </button>
+  </div>
+</header>
+
+<!-- ===================== 속성 패널 ===================== -->
+<aside id="panel" aria-label="면 속성">
+  <div class="panel-scroll" id="panelScroll">
+    <div id="panelEmpty" class="panel-empty">
+      <span class="pe-ic"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span>
+      <div class="pe-t">아직 면이 없어요</div>
+      <div class="pe-s">위의 <b>＋ 면 추가</b>로 첫 면을 만들거나<br>예시 장면을 불러와 보세요.</div>
+    </div>
+    <div id="panelBody" class="panel-body" hidden>
+      <div class="p-head">
+        <div class="p-title"><span class="p-dot"></span>선택한 면 <span id="selIndex" class="p-idx">1 / 3</span></div>
+        <span id="hiddenBadge" class="p-hidden" hidden>숨김 상태</span>
+      </div>
+      <input id="layerName" class="name-input" type="text" maxlength="24" placeholder="면 이름" aria-label="면 이름" autocomplete="off">
+      <section class="sec">
+        <div class="sec-title">레이어 <span id="layerCount" class="sec-count">0</span><span class="sec-hint">▲ 앞으로 · ▼ 뒤로</span></div>
+        <div id="layerList" class="layer-list"></div>
+      </section>
+      <section class="sec">
+        <div class="sec-title">내용</div>
+        <div id="typeGrid" class="type-grid"></div>
+        <div id="typeOpts" class="opts"></div>
+      </section>
+      <section class="sec">
+        <div class="sec-title">공통</div>
+        <div id="commonOpts" class="opts"></div>
+      </section>
+      <div class="panel-note"><b>올린 이미지·영상은 이 브라우저 안에서만 재생돼요.</b><br>로컬 파일은 저장되지 않아 새로고침 후에는 다시 선택해야 합니다.</div>
+    </div>
+  </div>
+</aside>
+
+<!-- ===================== 하단 도움말 ===================== -->
+<footer id="helpbar" aria-label="단축키 도움말">
+  <span><kbd>H</kbd> UI 숨김</span><span class="dot">·</span>
+  <span><kbd>F</kbd> 전체화면</span><span class="dot">·</span>
+  <span><kbd>G</kbd> 격자</span><span class="dot">·</span>
+  <span><kbd>방향키</kbd> 미세이동 <em>Shift ×10</em></span><span class="dot">·</span>
+  <span><kbd>ESC</kbd> 투사 복귀</span>
+</footer>
+
+<div id="toasts" aria-live="polite"></div>
+
+<input type="file" id="fileImage" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.svg" hidden>
+<input type="file" id="fileVideo" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" hidden>
+<input type="file" id="fileJson" accept=".json,application/json" hidden>
+
+<script>
+/* ============================================================
+   BEAM MAP — 웹 빔 맵핑 스튜디오
+   단일 HTML · 외부 전송 0% (이미지·영상은 URL.createObjectURL 로 브라우저 안에서만 재생)
+   ============================================================ */
+(function(){
+'use strict';
+
+/* ============================================================
+   0. 유틸
+   ============================================================ */
+const $ = (s, r) => (r || document).querySelector(s);
+const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+const num = (v, d) => { const n = typeof v === 'number' ? v : parseFloat(v); return isFinite(n) ? n : d; };
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const hexOr = (v, d) => (typeof v === 'string' && HEX.test(v)) ? v.toLowerCase() : d;
+const r1 = v => Math.round(v * 10) / 10;
+function uid(){ return 'L' + Math.random().toString(36).slice(2, 9); }
+function el(tag, attrs){
+  const n = document.createElement(tag);
+  if (attrs) for (const k in attrs){
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'html') n.innerHTML = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k === 'style' && typeof v === 'object') Object.assign(n.style, v);
+    else if (k.indexOf('on') === 0 && typeof v === 'function') n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  for (let i = 2; i < arguments.length; i++){
+    const kid = arguments[i];
+    if (kid == null || kid === false) continue;
+    if (Array.isArray(kid)) kid.forEach(k => { if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k))); });
+    else n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return n;
+}
+
+const ICON_PATHS = {
+  grid: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  neon: '<rect x="2.5" y="5" width="19" height="14" rx="4.5" stroke-width="2.4"/><rect x="8" y="9" width="8" height="6" rx="1.5" opacity=".55"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.6" cy="8.6" r="1.7"/><path d="M21 15.5l-4.6-4.6L6 21"/>',
+  video: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10.2l6-3.4v10.4l-6-3.4z"/>',
+  text: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
+  eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/>',
+  up: '<path d="M18 15l-6-6-6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  play: '<path d="M7 4.5l13 7.5-13 7.5z" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M7 4h3.5v16H7zM13.5 4H17v16h-3.5z" fill="currentColor" stroke="none"/>',
+  flipH: '<path d="M12 3v18"/><path d="M9 7.5L3.5 12 9 16.5z"/><path d="M15 7.5l5.5 4.5-5.5 4.5z"/>',
+  flipV: '<path d="M3 12h18"/><path d="M7.5 9L12 3.5 16.5 9z"/><path d="M7.5 15l4.5 5.5 4.5-5.5z"/>',
+  reset: '<path d="M3 4v6h6"/><path d="M3.5 15a9 9 0 1 0 2.2-9.4L3 10"/>',
+  spark: '<path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>'
+};
+function icon(name, size){
+  const s = size || 18;
+  return '<svg class="ic" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON_PATHS[name] || '') + '</svg>';
+}
+
+/* ============================================================
+   1. 무대 · 상태
+   ============================================================ */
+const CW = 1600;          // 면 내부 논리 캔버스 가로(px). 세로는 사각형 비율에 맞춰 계산
+const MIN_CROSS = 120;    // 모서리 외적 최소값(px²) — 볼록성 붕괴 가드
+const MIN_AREA  = 1500;   // 사각형 최소 면적(px²)
+const W_MIN     = 0.15;   // 소실선 여유 — 호모그래피 분모 w' 최소값(중심=1 기준). 0에 가까우면 원근이 발산해 렌더가 깨짐
+const MAX_LAYERS = 60;    // 면 개수 상한(불러오기 남용·성능 보호)
+const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;   // 불러온 id는 이 형식만 허용(SVG innerHTML 보간 안전)
+const LS_KEY = 'beamMap.state.v1';
+
+let vw = window.innerWidth, vh = window.innerHeight;
+const state = { layers: [], selectedId: null, guides: false, projection: false };
+const domMap = new Map();     // layerId -> {root, inner, canvas}
+const mediaPool = new Map();  // objectURL -> 사용 중인 면 수
+
+const stageEl = $('#stage');
+const layersEl = $('#layers');
+const overlayEl = $('#overlay');
+const guidesEl = $('#guides');
+
+const TYPES = {
+  grid:  { label: '테스트 격자',  short: '격자',   icon: 'grid'  },
+  neon:  { label: '네온 테두리',  short: '네온',   icon: 'neon'  },
+  image: { label: '이미지',      short: '이미지', icon: 'image' },
+  video: { label: '영상',        short: '영상',   icon: 'video' },
+  text:  { label: '간판 텍스트',  short: '텍스트', icon: 'text'  }
+};
+const TYPE_ORDER = ['grid', 'neon', 'image', 'video', 'text'];
+
+/* ============================================================
+   2. 기하 — 원근 호모그래피(matrix3d) · 볼록성 가드
+   ============================================================ */
+function quadPxOf(quad){ return quad.map(p => ({ x: p.x * vw, y: p.y * vh })); }
+function quadPx(layer){ return quadPxOf(layer.quad); }
+
+// 사각형(꼭짓점 4개, TL→TR→BR→BL 순서)이 볼록하고 유한한지 검사
+function quadValid(pts){
+  if (!pts || pts.length !== 4) return false;
+  for (let i = 0; i < 4; i++){
+    const p = pts[i];
+    if (!p || !isFinite(p.x) || !isFinite(p.y)) return false;
+  }
+  for (let i = 0; i < 4; i++){
+    const a = pts[(i + 3) % 4], b = pts[i], c = pts[(i + 1) % 4];
+    const cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (!(cr > MIN_CROSS)) return false;   // 오목·교차·일직선(붕괴) 차단
+  }
+  let area = 0;
+  for (let i = 0; i < 4; i++){ const a = pts[i], b = pts[(i + 1) % 4]; area += a.x * b.y - b.x * a.y; }
+  if (!(area / 2 > MIN_AREA)) return false;
+  // 호모그래피가 실제로 풀리는지(소실선 여유 w' > W_MIN 포함)까지 확인
+  return homography(pts, CW, calcH(pts)) !== null;
+}
+
+// 목표 사각형(px)의 평균 가로·세로 길이 비로 내부 캔버스 높이 결정
+function calcH(pts){
+  const p0 = pts[0], p1 = pts[1], p2 = pts[2], p3 = pts[3];
+  const top = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+  const bot = Math.hypot(p2.x - p3.x, p2.y - p3.y);
+  const left = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+  const right = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+  const w = Math.max(1, (top + bot) / 2), h = Math.max(1, (left + right) / 2);
+  return Math.round(clamp(CW * h / w, 120, 3600));
+}
+
+// 단위 정사각형 → 목표 사각형 호모그래피(Heckbert) → 내부 캔버스(W×H) 기준 matrix3d 값 16개
+function homography(pts, W, H){
+  const p0 = pts[0], p1 = pts[1], p2 = pts[2], p3 = pts[3];
+  const x0 = p0.x, y0 = p0.y, x1 = p1.x, y1 = p1.y, x2 = p2.x, y2 = p2.y, x3 = p3.x, y3 = p3.y;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  let a, b, c, d, e, f, g, h;
+  if (Math.abs(dx3) < 1e-9 && Math.abs(dy3) < 1e-9){
+    // 평행사변형(원근 성분 0) — 특이점 없이 아핀으로 해결: (0,1)→(x3,y3), (1,1)→(x2,y2)
+    a = x1 - x0; b = x3 - x0; c = x0;
+    d = y1 - y0; e = y3 - y0; f = y0;
+    g = 0; h = 0;
+  } else {
+    const den = dx1 * dy2 - dx2 * dy1;
+    if (!isFinite(den) || Math.abs(den) < 1e-7) return null;
+    g = (dx3 * dy2 - dx2 * dy3) / den;
+    h = (dx1 * dy3 - dx3 * dy1) / den;
+    a = x1 - x0 + g * x1; b = x3 - x0 + h * x3; c = x0;
+    d = y1 - y0 + g * y1; e = y3 - y0 + h * y3; f = y0;
+  }
+  // 내부 좌표(X,Y) → (u,v) = (X/W, Y/H) → 호모그래피
+  const M = [
+    a / W, b / H, c,
+    d / W, e / H, f,
+    g / W, h / H, 1
+  ];
+  for (let i = 0; i < 9; i++) if (!isFinite(M[i])) return null;
+  // 소실선이 사각형에 가까이 오면 w'가 0에 가깝게 작아져 원근이 발산(렌더 깨짐·정밀도 붕괴) → 여유 있게 차단
+  const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  for (let i = 0; i < uv.length; i++){
+    const w = g * uv[i][0] + h * uv[i][1] + 1;
+    if (!(w > W_MIN)) return null;
+  }
+  // CSS matrix3d(열 우선): x' = M00 x + M01 y + M02, w' = M20 x + M21 y + 1
+  return [
+    M[0], M[3], 0, M[6],
+    M[1], M[4], 0, M[7],
+    0, 0, 1, 0,
+    M[2], M[5], 0, 1
+  ];
+}
+
+// matrix3d 숫자 포맷: 지수 표기(예: 2.52717e-5)를 쓰면 브라우저 CSS 파서가 유효숫자를 보존한다.
+// (일반 소수로 0.000035714 처럼 적으면 Chromium 이 유효숫자 3자리로 깔아뛰어 원근 위치가 밀림)
+function fmtNum(v){
+  if (!isFinite(v)) return '0';
+  if (v === 0) return '0';
+  return v.toExponential(11);
+}
+
+// 화면 밖으로 나가도 되는 기본 사각형(정규화 좌표). offset 으로 계단식 배치
+function defaultQuad(offset){
+  offset = offset || 0;
+  const wPx = Math.max(80, Math.min(vw * 0.46, vh * 0.62 * 16 / 9, vw * 0.9));
+  const hPx = Math.min(wPx * 9 / 16, vh * 0.86);
+  const cx = vw * 0.5 + (offset % 5) * vw * 0.022;
+  const cy = vh * 0.5 + (offset % 5) * vh * 0.028;
+  const x0 = clamp(cx - wPx / 2, 0, Math.max(0, vw - wPx)) / vw;
+  const y0 = clamp(cy - hPx / 2, 0, Math.max(0, vh - hPx)) / vh;
+  const x1 = x0 + wPx / vw, y1 = y0 + hPx / vh;
+  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+}
+
+/* ============================================================
+   3. 레이어 모델 · 직렬화
+   ============================================================ */
+function makeLayer(type){
+  return {
+    id: uid(), type: type, name: TYPES[type].label, autoName: true, visible: true,
+    quad: defaultQuad(0),
+    opacity: 1, brightness: 1, flipH: false, flipV: false, fit: 'cover',
+    grid: { style: 'grid' },
+    neon: { color: '#00e5ff', thickness: 16, radius: 48, mode: 'pulse', speed: 1 },
+    text: { content: '루시드매직 ✦ LUCID MAGIC', size: 140, color: '#ffd166', glow: true, motion: 'scrollL', speed: 1 },
+    media: { fileName: '', kind: '' },
+    video: { playing: true },
+    _url: null, _mediaKind: null, _H: 0, _ok: true
+  };
+}
+
+function sanitizeLayer(raw, seen){
+  seen = seen || new Set();
+  if (!raw || typeof raw !== 'object') return null;
+  const type = TYPES[raw.type] ? raw.type : 'grid';
+  const L = makeLayer(type);
+  L.id = (typeof raw.id === 'string' && ID_RE.test(raw.id) && !seen.has(raw.id)) ? raw.id : uid();
+  seen.add(L.id);
+  L.name = (typeof raw.name === 'string' && raw.name.trim()) ? raw.name.trim().slice(0, 24) : TYPES[type].label;
+  L.autoName = raw.autoName !== false;
+  L.visible = raw.visible !== false;
+  let quad = null;
+  if (Array.isArray(raw.quad) && raw.quad.length === 4){
+    quad = raw.quad.map(p => ({ x: clamp(num(p && p.x, NaN), -2, 3), y: clamp(num(p && p.y, NaN), -2, 3) }));
+    if (quad.some(p => !isFinite(p.x) || !isFinite(p.y))) quad = null;
+  }
+  L.quad = (quad && quadValid(quadPxOf(quad))) ? quad : defaultQuad(0);
+  L.opacity = clamp(num(raw.opacity, 1), 0, 1);
+  L.brightness = clamp(num(raw.brightness, 1), 0.2, 2.5);
+  L.flipH = !!raw.flipH; L.flipV = !!raw.flipV;
+  L.fit = ['cover', 'contain', 'stretch'].indexOf(raw.fit) >= 0 ? raw.fit : 'cover';
+  if (raw.grid && typeof raw.grid === 'object') L.grid.style = ['grid', 'cross', 'diag'].indexOf(raw.grid.style) >= 0 ? raw.grid.style : 'grid';
+  if (raw.neon && typeof raw.neon === 'object'){
+    const n = raw.neon;
+    L.neon.color = hexOr(n.color, L.neon.color);
+    L.neon.thickness = clamp(num(n.thickness, 16), 2, 60);
+    L.neon.radius = clamp(num(n.radius, 48), 0, 400);
+    L.neon.mode = ['steady', 'pulse', 'blink'].indexOf(n.mode) >= 0 ? n.mode : 'pulse';
+    L.neon.speed = clamp(num(n.speed, 1), 0.2, 3);
+  }
+  if (raw.text && typeof raw.text === 'object'){
+    const t = raw.text;
+    if (typeof t.content === 'string') L.text.content = t.content.replace(/[\r\n]+/g, ' ').slice(0, 80);
+    L.text.size = clamp(num(t.size, 140), 24, 400);
+    L.text.color = hexOr(t.color, L.text.color);
+    L.text.glow = t.glow !== false;
+    L.text.motion = ['scrollL', 'scrollR', 'pulse', 'static'].indexOf(t.motion) >= 0 ? t.motion : 'scrollL';
+    L.text.speed = clamp(num(t.speed, 1), 0.2, 4);
+  }
+  if (raw.media && typeof raw.media === 'object'){
+    L.media.kind = ['image', 'video'].indexOf(raw.media.kind) >= 0 ? raw.media.kind : '';
+    L.media.fileName = L.media.kind && typeof raw.media.fileName === 'string' ? raw.media.fileName.slice(0, 120) : '';
+  }
+  if (raw.video && typeof raw.video === 'object') L.video.playing = raw.video.playing !== false;
+  return L;
+}
+
+function pickLayer(L){
+  return {
+    id: L.id, type: L.type, name: L.name, autoName: L.autoName, visible: L.visible,
+    quad: L.quad.map(p => ({ x: +p.x.toFixed(6), y: +p.y.toFixed(6) })),
+    opacity: L.opacity, brightness: L.brightness, flipH: L.flipH, flipV: L.flipV, fit: L.fit,
+    grid: { style: L.grid.style },
+    neon: { color: L.neon.color, thickness: L.neon.thickness, radius: L.neon.radius, mode: L.neon.mode, speed: L.neon.speed },
+    text: { content: L.text.content, size: L.text.size, color: L.text.color, glow: L.text.glow, motion: L.text.motion, speed: L.text.speed },
+    media: { fileName: L.media.fileName, kind: L.media.kind },
+    video: { playing: L.video.playing }
+  };
+}
+
+function getLayer(id){ for (let i = 0; i < state.layers.length; i++) if (state.layers[i].id === id) return state.layers[i]; return null; }
+function selectedLayer(){ return getLayer(state.selectedId); }
+
+/* ============================================================
+   4. 미디어(로컬 전용) — objectURL 풀
+   ============================================================ */
+function retainUrl(url){ mediaPool.set(url, (mediaPool.get(url) || 0) + 1); }
+function releaseUrl(url){
+  const c = (mediaPool.get(url) || 0) - 1;
+  if (c <= 0){ mediaPool.delete(url); try { URL.revokeObjectURL(url); } catch (e) {} }
+  else mediaPool.set(url, c);
+}
+
+function pickMedia(layer, kind){
+  const inp = kind === 'image' ? $('#fileImage') : $('#fileVideo');
+  inp.dataset.layer = layer.id;
+  inp.value = '';
+  inp.click();
+}
+
+function acceptMedia(layer, kind, file){
+  const name = file.name || '';
+  const isImg = kind === 'image';
+  const ok = isImg
+    ? (['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'].indexOf(file.type) >= 0 || /\.(png|jpe?g|webp|gif|svg)$/i.test(name))
+    : (/^video\//.test(file.type) || /\.(mp4|webm|mov|m4v|ogv)$/i.test(name));
+  if (!ok){ toast(isImg ? 'PNG · JPG · WebP · GIF 이미지 파일을 선택해 주세요' : 'MP4 · WebM 영상 파일을 선택해 주세요', 'warn'); return; }
+  let url;
+  try { url = URL.createObjectURL(file); } catch (err){ toast('파일을 열 수 없어요', 'warn'); return; }
+  if (layer._url) releaseUrl(layer._url);
+  layer._url = url; layer._mediaKind = kind; retainUrl(url);
+  layer.media = { fileName: name, kind: kind };
+  if (layer.type !== kind){
+    layer.type = kind;
+    if (layer.autoName) layer.name = autoNameFor(kind, layer);
+  }
+  layer.video.playing = true;
+  buildContent(layer);
+  applyGeometry(layer);
+  applyStyle(layer);
+  renderOverlay();
+  renderPanel();
+  scheduleSave();
+  toast((isImg ? '이미지를 올렸어요' : '영상을 올렸어요') + ' · 브라우저 안에서만 재생돼요');
+}
+
+/* ============================================================
+   5. 면 DOM · 스타일 · 그리기
+   ============================================================ */
+function applyGeometry(layer){
+  const d = domMap.get(layer.id); if (!d) return;
+  const pts = quadPx(layer);
+  const valid = quadValid(pts);
+  const H = calcH(pts);
+  const vals = valid ? homography(pts, CW, H) : null;
+  if (vals){
+    layer._ok = true;
+    d.root.classList.remove('geom-invalid');
+    d.root.style.width = CW + 'px';
+    d.root.style.height = H + 'px';
+    d.root.style.transform = 'matrix3d(' + vals.map(fmtNum).join(',') + ')';
+    if (layer._H !== H){ layer._H = H; if (layer.type === 'grid') drawGrid(layer); }
+  } else {
+    layer._ok = false;
+    d.root.classList.add('geom-invalid');
+    if (!d.root.style.transform) d.root.style.transform = 'translate(-99999px,-99999px)';
+  }
+}
+
+function applyLayer(layer){
+  const d = domMap.get(layer.id); if (!d) return;
+  const idx = state.layers.indexOf(layer);
+  d.root.style.zIndex = String(idx + 1);
+  d.root.style.opacity = String(layer.opacity);
+  d.root.style.filter = layer.brightness === 1 ? '' : 'brightness(' + layer.brightness + ')';
+  d.root.style.display = layer.visible ? '' : 'none';
+  d.inner.style.transform = 'scale(' + (layer.flipH ? -1 : 1) + ',' + (layer.flipV ? -1 : 1) + ')';
+  applyGeometry(layer);
+  applyStyle(layer);
+}
+
+function applyStyle(layer){
+  const d = domMap.get(layer.id); if (!d) return;
+  if (layer.type === 'neon') styleNeon(layer, d);
+  else if (layer.type === 'text') styleText(layer, d);
+  else if (layer.type === 'image' || layer.type === 'video'){
+    const m = d.inner.querySelector('.media');
+    if (m) m.style.objectFit = layer.fit === 'stretch' ? 'fill' : layer.fit;
+  }
+}
+
+function styleNeon(layer, d){
+  const f = d && d.inner.querySelector('.neon-frame'); if (!f) return;
+  const n = layer.neon, T = n.thickness;
+  f.style.borderWidth = T + 'px';
+  f.style.borderColor = n.color;
+  f.style.borderRadius = n.radius + 'px';
+  const a1 = Math.round(T * 1.1), a2 = Math.round(T * 3.0);
+  f.style.boxShadow = '0 0 ' + a1 + 'px ' + n.color + ', 0 0 ' + a2 + 'px ' + n.color + 'aa, inset 0 0 ' + a1 + 'px ' + n.color + ', inset 0 0 ' + a2 + 'px ' + n.color + '66';
+  f.classList.remove('m-pulse', 'm-blink');
+  f.style.animationDuration = '';
+  if (n.mode === 'pulse'){ f.classList.add('m-pulse'); f.style.animationDuration = (2.4 / n.speed).toFixed(2) + 's'; }
+  else if (n.mode === 'blink'){ f.classList.add('m-blink'); f.style.animationDuration = (1.1 / n.speed).toFixed(2) + 's'; }
+}
+
+function styleText(layer, d){
+  if (!d) return;
+  const wrap = d.inner.querySelector('.text-wrap'); if (!wrap) return;
+  const span = d.inner.querySelector('.text-main');
+  const track = d.inner.querySelector('.text-track');
+  const t = layer.text;
+  span.textContent = t.content || ' ';
+  span.style.fontSize = t.size + 'px';
+  span.style.color = t.color;
+  if (t.glow){
+    const s = t.size;
+    span.style.textShadow = '0 0 ' + Math.round(s * 0.03) + 'px ' + t.color + ', 0 0 ' + Math.round(s * 0.12) + 'px ' + t.color + ', 0 0 ' + Math.round(s * 0.30) + 'px ' + t.color + ', 0 0 ' + Math.round(s * 0.62) + 'px ' + t.color + '99';
+  } else span.style.textShadow = 'none';
+  wrap.classList.remove('mo-scrollL', 'mo-scrollR', 'mo-pulse', 'mo-static');
+  wrap.classList.add('mo-' + t.motion);
+  track.style.animationDuration = '';
+  if (t.motion === 'pulse') track.style.animationDuration = (1.8 / t.speed).toFixed(2) + 's';
+  else if (t.motion === 'scrollL' || t.motion === 'scrollR'){
+    const w = track.offsetWidth || CW;
+    track.style.animationDuration = Math.max(0.8, (CW + w) / (240 * t.speed)).toFixed(2) + 's';
+  }
+}
+
+function drawGrid(layer){
+  const d = domMap.get(layer.id); if (!d || !d.canvas) return;
+  const cv = d.canvas;
+  const W = CW;
+  const H = clamp(Math.round(parseFloat(d.root.style.height) || 900), 120, 3600);
+  if (cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d'); if (!g) return;
+  g.clearRect(0, 0, W, H);
+  const style = layer.grid.style;
+  const lw = Math.max(2, Math.round(Math.min(W, H) / 330));
+  const base = 'rgba(200,222,255,0.40)';
+  const acc = '#49e7ff';
+  const frame = 'rgba(240,248,255,0.92)';
+  const line = (x1, y1, x2, y2) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+
+  // 바깥 프레임
+  g.lineWidth = lw * 1.5; g.strokeStyle = frame;
+  const p = lw * 1.4;
+  g.strokeRect(p, p, W - p * 2, H - p * 2);
+
+  const cx = W / 2, cy = H / 2;
+  if (style === 'grid'){
+    const cols = 16, rows = Math.max(4, Math.round(16 * H / W));
+    g.lineWidth = lw; g.strokeStyle = base;
+    for (let i = 1; i < cols; i++){ if (i === cols / 2) continue; const x = W * i / cols; line(x, 0, x, H); }
+    for (let j = 1; j < rows; j++){ if (j === rows / 2) continue; const y = H * j / rows; line(0, y, W, y); }
+    g.lineWidth = lw * 2.2; g.strokeStyle = acc;
+    line(cx, 0, cx, H); line(0, cy, W, cy);
+    const r = Math.min(W, H) * 0.115;
+    g.lineWidth = lw * 1.8;
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(cx, cy, r * 0.34, 0, Math.PI * 2); g.stroke();
+  } else if (style === 'cross'){
+    g.lineWidth = lw * 2.4; g.strokeStyle = acc;
+    line(cx, 0, cx, H); line(0, cy, W, cy);
+    const r = Math.min(W, H) * 0.15;
+    g.lineWidth = lw * 1.8;
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(cx, cy, r * 0.5, 0, Math.PI * 2); g.stroke();
+    // 모서리 ㄱ자 마크
+    g.lineWidth = lw * 2; g.strokeStyle = frame;
+    const m = Math.min(W, H) * 0.10, o = Math.min(W, H) * 0.045;
+    line(o, o + m, o, o); line(o, o, o + m, o);
+    line(W - o - m, o, W - o, o); line(W - o, o, W - o, o + m);
+    line(W - o, H - o - m, W - o, H - o); line(W - o, H - o, W - o - m, H - o);
+    line(o + m, H - o, o, H - o); line(o, H - o, o, H - o - m);
+  } else { // diag
+    g.lineWidth = lw * 1.8; g.strokeStyle = acc;
+    line(0, 0, W, H); line(W, 0, 0, H);
+    const r = Math.min(W, H) * 0.10;
+    g.lineWidth = lw * 1.8; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = acc; g.beginPath(); g.arc(cx, cy, lw * 2.2, 0, Math.PI * 2); g.fill();
+    g.lineWidth = lw; g.strokeStyle = base;
+    line(cx, 0, cx, H * 0.12); line(cx, H, cx, H * 0.88); line(0, cy, W * 0.06, cy); line(W, cy, W * 0.94, cy);
+  }
+
+  // 꼭짓점 라벨(TL/TR/BR/BL) + 하단 라벨
+  const fs = Math.max(16, Math.round(Math.min(W, H) * 0.032));
+  const pad = Math.max(18, Math.round(fs * 0.85));
+  g.font = '700 ' + fs + 'px "Noto Sans KR","Noto Sans CJK KR","Malgun Gothic","Segoe UI",sans-serif';
+  g.fillStyle = 'rgba(225,240,255,0.78)';
+  g.textAlign = 'left'; g.textBaseline = 'top';
+  g.fillText('TL', pad, pad);
+  g.textAlign = 'right'; g.fillText('TR', W - pad, pad);
+  g.textBaseline = 'bottom';
+  g.fillText('BR', W - pad, H - pad);
+  g.textAlign = 'left'; g.fillText('BL', pad, H - pad);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(180,210,250,0.55)';
+  g.font = '600 ' + Math.round(fs * 0.9) + 'px ui-monospace,Menlo,Consolas,monospace';
+  g.fillText('BEAM MAP · TEST ' + style.toUpperCase(), cx, H - pad * 1.6);
+}
+
+function clearSurfaceDom(layer){
+  const d = domMap.get(layer.id); if (!d) return;
+  d.inner.innerHTML = '';
+  d.canvas = null;
+}
+
+function buildMediaEmpty(layer, d, kind){
+  const isImg = kind === 'image';
+  const restored = layer.media.kind === kind && layer.media.fileName && !layer._url;
+  const title = isImg ? '이미지를 올려 주세요' : '영상을 올려 주세요';
+  const sub = restored
+    ? '‘' + layer.media.fileName + '’ 파일은 새로고침 후 다시 선택해야 해요'
+    : (isImg ? 'PNG · JPG · WebP · GIF — 파일은 브라우저 밖으로 나가지 않아요' : 'MP4 · WebM — 자동 반복 재생 · 소리는 꺼져요');
+  const btn = el('button', { class: 'btn primary', type: 'button', text: isImg ? '이미지 선택' : '영상 선택' });
+  btn.addEventListener('pointerdown', e => e.stopPropagation());
+  btn.addEventListener('click', e => { e.stopPropagation(); pickMedia(layer, kind); });
+  const box = el('div', { class: 'media-empty' },
+    el('div', { class: 'me-icon', html: icon(kind, 78) }),
+    el('div', { class: 'me-title', text: title }),
+    el('div', { class: 'me-sub', text: sub }),
+    btn
+  );
+  d.inner.append(box);
+}
+
+function buildMediaEl(layer, d, kind){
+  if (kind === 'image'){
+    const img = el('img', { class: 'media', draggable: 'false', alt: '' });
+    img.src = layer._url;
+    img.addEventListener('error', () => toast('이미지를 표시할 수 없어요 — 다른 파일을 시도해 보세요', 'warn'));
+    d.inner.append(img);
+  } else {
+    const v = el('video', { class: 'media', preload: 'auto' });
+    v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true;
+    v.setAttribute('muted', ''); v.setAttribute('loop', ''); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+    v.src = layer._url;
+    v.addEventListener('error', () => toast('영상을 재생할 수 없어요 — MP4/WebM 파일인지 확인해 주세요', 'warn'));
+    d.inner.append(v);
+    if (layer.video.playing){ const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+  }
+}
+
+function buildContent(layer){
+  const d = domMap.get(layer.id); if (!d) return;
+  clearSurfaceDom(layer);
+  const t = layer.type;
+  if (t === 'grid'){
+    const cv = el('canvas', { class: 'grid-canvas' });
+    d.inner.append(cv);
+    d.canvas = cv;
+    drawGrid(layer);
+  } else if (t === 'neon'){
+    d.inner.append(el('div', { class: 'neon-frame' }));
+  } else if (t === 'text'){
+    const span = el('span', { class: 'text-main' });
+    const track = el('div', { class: 'text-track' }, span);
+    const wrap = el('div', { class: 'text-wrap' }, track);
+    d.inner.append(wrap);
+  } else if (t === 'image' || t === 'video'){
+    const has = layer._url && layer._mediaKind === t;
+    if (has) buildMediaEl(layer, d, t);
+    else buildMediaEmpty(layer, d, t);
+  }
+  applyStyle(layer);
+}
+
+function createDom(layer){
+  const root = el('div', { class: 'surface', 'data-id': layer.id });
+  const inner = el('div', { class: 'inner' });
+  root.append(inner);
+  root.addEventListener('pointerdown', onSurfaceDown);
+  layersEl.append(root);
+  const d = { root: root, inner: inner, canvas: null };
+  domMap.set(layer.id, d);
+  buildContent(layer);
+  applyLayer(layer);
+  return d;
+}
+
+/* ============================================================
+   6. 오버레이 — 윤곽선 · 모서리 핸들
+   ============================================================ */
+function renderOverlay(){
+  const parts = [];
+  for (let li = 0; li < state.layers.length; li++){
+    const L = state.layers[li];
+    if (!L.visible) continue;
+    const pts = quadPx(L);
+    const sel = L.id === state.selectedId;
+    const poly = pts.map(p => r1(p.x) + ',' + r1(p.y)).join(' ');
+    parts.push('<polygon points="' + poly + '" fill="none" stroke="' + (sel ? 'rgba(62,230,255,.95)' : 'rgba(255,255,255,.30)') + '" stroke-width="' + (sel ? 2 : 1.25) + '"' + (sel ? '' : ' stroke-dasharray="6 6"') + ' stroke-linejoin="round"/>');
+    if (sel){
+      const cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
+      const cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4;
+      parts.push('<g stroke="rgba(62,230,255,.75)" stroke-width="1.4" fill="none"><path d="M' + r1(cx - 9) + ' ' + r1(cy) + 'H' + r1(cx + 9) + 'M' + r1(cx) + ' ' + r1(cy - 9) + 'V' + r1(cy + 9) + '"/></g>');
+    }
+    for (let i = 0; i < 4; i++){
+      parts.push('<circle class="hit" data-layer="' + L.id + '" data-idx="' + i + '" cx="' + r1(pts[i].x) + '" cy="' + r1(pts[i].y) + '" r="' + (sel ? 26 : 20) + '" fill="transparent"/>');
+    }
+    for (let i = 0; i < 4; i++){
+      const p = pts[i];
+      if (sel) parts.push('<circle class="vh-sel" cx="' + r1(p.x) + '" cy="' + r1(p.y) + '" r="9" fill="#0a1420" stroke="#3ee6ff" stroke-width="2.5"/><circle class="vh-dot" cx="' + r1(p.x) + '" cy="' + r1(p.y) + '" r="3.2" fill="#3ee6ff"/>');
+      else parts.push('<circle class="vh" cx="' + r1(p.x) + '" cy="' + r1(p.y) + '" r="5.5" fill="#0a1420" stroke="rgba(255,255,255,.65)" stroke-width="1.6"/>');
+    }
+  }
+  overlayEl.innerHTML = parts.join('');
+}
+
+/* ============================================================
+   7. 드래그(모서리 · 면 전체 이동) — 볼록성 유지 클램프
+   ============================================================ */
+let drag = null;
+
+function startDrag(info){
+  drag = info;
+  try { overlayEl.setPointerCapture(info.pointerId); } catch (e) {}
+  document.body.classList.add('dragging');
+}
+function endDrag(){
+  if (!drag) return;
+  try { overlayEl.releasePointerCapture(drag.pointerId); } catch (e) {}
+  drag = null;
+  document.body.classList.remove('dragging');
+  scheduleSave();
+}
+
+function onSurfaceDown(e){
+  if (state.projection || drag) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const id = e.currentTarget.getAttribute('data-id');
+  const L = getLayer(id); if (!L || !L.visible) return;
+  if (state.selectedId !== id) selectLayer(id);
+  startDrag({ mode: 'move', layer: L, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, startQuad: L.quad.map(p => ({ x: p.x, y: p.y })) });
+  e.preventDefault();
+}
+
+function moveWholeDrag(e){
+  const L = drag.layer;
+  const dx = (e.clientX - drag.startX) / vw, dy = (e.clientY - drag.startY) / vh;
+  L.quad = drag.startQuad.map(p => ({ x: p.x + dx, y: p.y + dy }));
+  applyGeometry(L);
+  renderOverlay();
+}
+
+function moveCornerDrag(e){
+  const L = drag.layer, i = drag.idx, s = drag.lastPts;
+  const nx = clamp(e.clientX + drag.grabDX, -vw, 2 * vw);
+  const ny = clamp(e.clientY + drag.grabDY, -vh, 2 * vh);
+  const cand = [ { x: s[0].x, y: s[0].y }, { x: s[1].x, y: s[1].y }, { x: s[2].x, y: s[2].y }, { x: s[3].x, y: s[3].y } ];
+  cand[i] = { x: nx, y: ny };
+  let pts = cand;
+  if (!quadValid(cand)){
+    // 꼭짓점 하나만 움직이므로 볼록 조건은 반평면 3개의 교집합(볼록) → 경계까지 이분 탐색
+    let lo = s.map(p => ({ x: p.x, y: p.y }));
+    let hi = cand;
+    for (let k = 0; k < 20; k++){
+      const mx = (lo[i].x + hi[i].x) / 2, my = (lo[i].y + hi[i].y) / 2;
+      const mid = lo.map(p => ({ x: p.x, y: p.y }));
+      mid[i] = { x: mx, y: my };
+      if (quadValid(mid)) lo = mid; else hi = mid;
+    }
+    pts = lo;
+  }
+  drag.lastPts = pts;
+  L.quad = pts.map(p => ({ x: p.x / vw, y: p.y / vh }));
+  applyGeometry(L);
+  renderOverlay();
+}
+
+overlayEl.addEventListener('pointerdown', e => {
+  if (state.projection || drag) return;
+  const t = e.target;
+  const hit = t && t.closest ? t.closest('.hit') : null;
+  if (!hit) return;
+  const id = hit.getAttribute('data-layer');
+  const idx = parseInt(hit.getAttribute('data-idx'), 10);
+  const L = getLayer(id);
+  if (!L || !L.visible || !(idx >= 0 && idx < 4)) return;
+  if (state.selectedId !== id) selectLayer(id);
+  const pts = quadPx(L);
+  startDrag({ mode: 'corner', layer: L, idx: idx, pointerId: e.pointerId, grabDX: pts[idx].x - e.clientX, grabDY: pts[idx].y - e.clientY, lastPts: pts });
+  e.preventDefault();
+  e.stopPropagation();
+});
+// pointermove/up 은 window 에서 받는다 — setPointerCapture 가 안 되는 브라우저에서도 드래그가 끊기지 않음
+window.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.pointerId) return;
+  if (drag.mode === 'corner') moveCornerDrag(e);
+  else moveWholeDrag(e);
+});
+window.addEventListener('pointerup', e => { if (drag && e.pointerId === drag.pointerId) endDrag(); });
+window.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.pointerId) endDrag(); });
+
+/* ============================================================
+   8. 레이어 조작 — 추가 · 복제 · 삭제 · 순서 · 표시
+   ============================================================ */
+function autoNameFor(type, exceptLayer){
+  const base = TYPES[type].label;
+  const used = state.layers.filter(l => l !== exceptLayer && l.type === type).length;
+  return used === 0 ? base : base + ' ' + (used + 1);
+}
+function applyZ(){
+  state.layers.forEach((L, i) => { const d = domMap.get(L.id); if (d) d.root.style.zIndex = String(i + 1); });
+}
+function selectLayer(id){
+  if (state.selectedId === id) return;
+  state.selectedId = id;
+  renderOverlay();
+  renderPanel();
+  scheduleSave();
+}
+function toggleVisible(L){
+  L.visible = !L.visible;
+  applyLayer(L);
+  if (state.selectedId === L.id) renderPanel(); else renderLayerList();
+  renderOverlay();
+  scheduleSave();
+}
+function moveLayer(L, dir){
+  const i = state.layers.indexOf(L), j = i + dir;
+  if (j < 0 || j >= state.layers.length) return;
+  state.layers.splice(i, 1);
+  state.layers.splice(j, 0, L);
+  applyZ();
+  renderLayerList();
+  renderOverlay();
+  if (state.selectedId === L.id) $('#selIndex').textContent = (j + 1) + ' / ' + state.layers.length;
+  scheduleSave();
+}
+function addLayer(){
+  if (state.layers.length >= MAX_LAYERS){ toast('면은 최대 ' + MAX_LAYERS + '개까지 둘 수 있어요', 'warn'); return null; }
+  const L = makeLayer('grid');
+  L.name = autoNameFor('grid', null);
+  L.quad = defaultQuad(state.layers.length % 6);
+  state.layers.push(L);
+  state.selectedId = L.id;
+  createDom(L);
+  applyZ(); renderOverlay(); renderPanel(); scheduleSave();
+  toast('새 면을 추가했어요 — 모서리를 끌어 맞춰 보세요', 'info');
+  return L;
+}
+function duplicateLayer(L){
+  if (!L) return null;
+  if (state.layers.length >= MAX_LAYERS){ toast('면은 최대 ' + MAX_LAYERS + '개까지 둘 수 있어요', 'warn'); return null; }
+  const C = sanitizeLayer(pickLayer(L), new Set(state.layers.map(x => x.id)));
+  C.name = (L.name + ' 사본').slice(0, 24);
+  C.autoName = false;
+  C.visible = L.visible;
+  C.quad = L.quad.map(p => ({ x: p.x + 0.025, y: p.y + 0.025 }));
+  if (!quadValid(quadPxOf(C.quad))) C.quad = L.quad.map(p => ({ x: p.x, y: p.y }));
+  if (L._url){ C._url = L._url; C._mediaKind = L._mediaKind; retainUrl(L._url); }
+  const i = state.layers.indexOf(L);
+  state.layers.splice(i + 1, 0, C);
+  state.selectedId = C.id;
+  createDom(C);
+  applyZ(); renderOverlay(); renderPanel(); scheduleSave();
+  toast('면을 복제했어요');
+  return C;
+}
+function deleteLayer(L){
+  if (!L) return;
+  if (!window.confirm('‘' + L.name + '’ 면을 삭제할까요?')) return;
+  if (L._url){ releaseUrl(L._url); L._url = null; }
+  const d = domMap.get(L.id); if (d) d.root.remove();
+  domMap.delete(L.id);
+  const i = state.layers.indexOf(L);
+  if (i >= 0) state.layers.splice(i, 1);
+  if (state.selectedId === L.id){
+    const next = state.layers[Math.min(i, state.layers.length - 1)];
+    state.selectedId = next ? next.id : null;
+  }
+  applyZ(); renderOverlay(); renderPanel(); scheduleSave();
+  toast('면을 삭제했어요');
+}
+function changeType(layer, t){
+  if (!TYPES[t] || layer.type === t) return;
+  // 미디어 면에서 다른 종류로 떠나면 로컬 파일(objectURL)은 바로 해제해 메모리를 비운다
+  const wasMedia = layer.type === 'image' || layer.type === 'video';
+  const isMedia = t === 'image' || t === 'video';
+  if (wasMedia && !isMedia && layer._url){ releaseUrl(layer._url); layer._url = null; layer._mediaKind = null; }
+  layer.type = t;
+  if (layer.autoName) layer.name = autoNameFor(t, layer);
+  buildContent(layer);
+  applyGeometry(layer);
+  applyStyle(layer);
+  renderOverlay();
+  renderPanel();
+  scheduleSave();
+}
+function toggleVideo(layer){
+  const d = domMap.get(layer.id); if (!d) return;
+  const v = d.inner.querySelector('video');
+  if (!v){ toast('먼저 영상 파일을 선택해 주세요', 'info'); return; }
+  layer.video.playing = !layer.video.playing;
+  if (layer.video.playing){ const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+  else v.pause();
+  renderTypeOpts(layer);
+  scheduleSave();
+}
+function clearAllLayers(){
+  state.layers.forEach(L => { if (L._url){ releaseUrl(L._url); L._url = null; } });
+  domMap.forEach(d => d.root.remove());
+  domMap.clear();
+  state.layers = [];
+  state.selectedId = null;
+}
+
+/* ============================================================
+   9. 예시 장면
+   ============================================================ */
+const DEMO_LANDSCAPE = {
+  grid: [[0.255, 0.20], [0.45, 0.14], [0.45, 0.49], [0.255, 0.57]],
+  neon: [[0.50, 0.145], [0.955, 0.10], [0.955, 0.375], [0.50, 0.435]],
+  text: [[0.30, 0.665], [0.955, 0.615], [0.955, 0.845], [0.30, 0.925]]
+};
+const DEMO_PORTRAIT = {
+  // 모바일 세로: 상단 툴바(≈14%)와 하단 속성 시트(≈46%) 사이 띠에 세 면을 배치
+  grid: [[0.06, 0.155], [0.56, 0.148], [0.56, 0.255], [0.06, 0.263]],
+  neon: [[0.42, 0.275], [0.94, 0.266], [0.94, 0.372], [0.42, 0.383]],
+  text: [[0.045, 0.402], [0.955, 0.397], [0.955, 0.472], [0.045, 0.478]]
+};
+function demoQuads(){
+  const q = (vw / vh < 1.05) ? DEMO_PORTRAIT : DEMO_LANDSCAPE;
+  const conv = a => a.map(p => ({ x: p[0], y: p[1] }));
+  return { grid: conv(q.grid), neon: conv(q.neon), text: conv(q.text) };
+}
+function loadDemo(ask){
+  if (ask && state.layers.length && !window.confirm('현재 장면을 예시 장면으로 바꿀까요?')) return;
+  clearAllLayers();
+  const Q = demoQuads();
+  const g = makeLayer('grid');
+  g.name = '테스트 격자'; g.autoName = false; g.quad = Q.grid; g.grid.style = 'grid';
+  const n = makeLayer('neon');
+  n.name = '네온 테두리'; n.autoName = false; n.quad = Q.neon;
+  n.neon = { color: '#ff45d8', thickness: 18, radius: 64, mode: 'pulse', speed: 0.9 };
+  const t = makeLayer('text');
+  t.name = '간판 텍스트'; t.autoName = false; t.quad = Q.text;
+  t.text = { content: '루시드매직 ✦ LUCID MAGIC', size: 112, color: '#ffd166', glow: true, motion: 'pulse', speed: 0.8 };
+  [g, n, t].forEach(L => { state.layers.push(L); createDom(L); });
+  state.selectedId = t.id;
+  applyZ(); setGuides(false); renderOverlay(); renderPanel(); scheduleSave();
+}
+
+/* ============================================================
+   10. 저장 · 불러오기 (localStorage · JSON)
+   ============================================================ */
+let saveTimer = null;
+function scheduleSave(){ clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 220); }
+function saveNow(){
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify({ app: 'beam-mapping', version: 1, selectedId: state.selectedId, layers: state.layers.map(pickLayer) }));
+  } catch (e) {}
+}
+function serializeExport(){
+  return { app: 'beam-mapping', version: 1, exportedAt: new Date().toISOString(), viewport: { w: vw, h: vh }, selectedId: state.selectedId, layers: state.layers.map(pickLayer) };
+}
+function loadSaved(){
+  let raw = null;
+  try { raw = localStorage.getItem(LS_KEY); } catch (e) { return { loaded: false, needsMedia: false }; }
+  if (!raw) return { loaded: false, needsMedia: false };
+  let data = null;
+  try { data = JSON.parse(raw); } catch (e) { return { loaded: false, needsMedia: false }; }
+  if (!data || !Array.isArray(data.layers) || !data.layers.length) return { loaded: false, needsMedia: false };
+  const seen = new Set();
+  const layers = data.layers.slice(0, MAX_LAYERS).map(r => sanitizeLayer(r, seen)).filter(Boolean);
+  if (!layers.length) return { loaded: false, needsMedia: false };
+  clearAllLayers();
+  layers.forEach(L => { state.layers.push(L); createDom(L); });
+  state.selectedId = layers.some(l => l.id === data.selectedId) ? data.selectedId : layers[layers.length - 1].id;
+  applyZ(); renderOverlay(); renderPanel();
+  return { loaded: true, needsMedia: layers.some(l => (l.type === 'image' || l.type === 'video') && !l._url) };
+}
+function exportJSON(){
+  const data = serializeExport();
+  let url;
+  try { url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); }
+  catch (e){ toast('저장할 수 없어요', 'warn'); return; }
+  const d = new Date(), pad = n => (n < 10 ? '0' + n : '' + n);
+  const name = 'beam-mapping_' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.json';
+  const a = el('a', { href: url, download: name });
+  a.style.display = 'none';
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { a.remove(); try { URL.revokeObjectURL(url); } catch (e) {} }, 1500);
+  toast('JSON 파일로 저장했어요 (면 ' + data.layers.length + '개)');
+}
+function importJSONText(txt){
+  let data = null;
+  try { data = JSON.parse(txt); } catch (e){ toast('JSON을 읽을 수 없어요 — 파일이 손상됐어요', 'warn'); return false; }
+  if (!data || !Array.isArray(data.layers)){ toast('빔 맵핑 저장 파일 형식이 아니에요', 'warn'); return false; }
+  const seen = new Set();
+  const layers = data.layers.slice(0, MAX_LAYERS).map(r => sanitizeLayer(r, seen)).filter(Boolean);
+  if (!layers.length){ toast('불러올 수 있는 면이 없어요', 'warn'); return false; }
+  clearAllLayers();
+  layers.forEach(L => { state.layers.push(L); createDom(L); });
+  state.selectedId = layers.some(l => l.id === data.selectedId) ? data.selectedId : layers[layers.length - 1].id;
+  applyZ(); renderOverlay(); renderPanel(); scheduleSave();
+  toast('JSON에서 면 ' + layers.length + '개를 불러왔어요');
+  return true;
+}
+
+/* ============================================================
+   11. 패널 UI
+   ============================================================ */
+function mkRange(label, value, min, max, step, fmt, onInput){
+  const val = el('span', { class: 'rval', text: fmt(value) });
+  const inp = el('input', { type: 'range', min: String(min), max: String(max), step: String(step), 'aria-label': label });
+  inp.value = String(value);
+  inp.addEventListener('input', () => { const v = parseFloat(inp.value); val.textContent = fmt(v); onInput(v); });
+  return el('label', { class: 'row range' }, el('span', { class: 'rlab', text: label }), inp, val);
+}
+function mkColor(label, value, onInput){
+  const val = el('span', { class: 'rval', text: String(value).toUpperCase() });
+  const inp = el('input', { type: 'color', 'aria-label': label });
+  inp.value = value;
+  inp.addEventListener('input', () => { val.textContent = inp.value.toUpperCase(); onInput(inp.value); });
+  return el('label', { class: 'row color' }, el('span', { class: 'rlab', text: label }), inp, val);
+}
+function mkPills(label, options, value, onPick){
+  const wrap = el('div', { class: 'pills' });
+  const btns = [];
+  options.forEach(o => {
+    const b = el('button', { class: 'pill' + (o.v === value ? ' active' : ''), type: 'button', text: o.t });
+    b.addEventListener('click', () => { btns.forEach(x => x.classList.remove('active')); b.classList.add('active'); onPick(o.v); });
+    btns.push(b); wrap.append(b);
+  });
+  return el('div', { class: 'row' }, el('span', { class: 'rlab', text: label }), wrap);
+}
+function mkCheck(label, checked, onChange){
+  const inp = el('input', { type: 'checkbox' });
+  inp.checked = !!checked;
+  inp.addEventListener('change', () => onChange(inp.checked));
+  return el('label', { class: 'row check' }, inp, el('span', { class: 'chead', text: label }));
+}
+function mkSelect(label, options, value, onChange){
+  const s = el('select', { 'aria-label': label });
+  options.forEach(o => s.append(el('option', { value: o.v, text: o.t })));
+  s.value = value;
+  s.addEventListener('change', () => onChange(s.value));
+  return el('label', { class: 'row sel' }, el('span', { class: 'rlab', text: label }), s);
+}
+function mkText(label, value, onInput, opts){
+  const inp = el('input', { type: 'text', maxlength: String((opts && opts.max) || 80), placeholder: (opts && opts.ph) || '', 'aria-label': label, autocomplete: 'off' });
+  inp.value = value;
+  inp.addEventListener('input', () => onInput(inp.value));
+  return el('label', { class: 'row text' }, el('span', { class: 'rlab', text: label }), inp);
+}
+
+function renderLayerList(){
+  const list = $('#layerList');
+  list.innerHTML = '';
+  const n = state.layers.length;
+  $('#layerCount').textContent = String(n);
+  for (let i = n - 1; i >= 0; i--){
+    const L = state.layers[i];
+    const row = el('div', { class: 'li' + (L.id === state.selectedId ? ' sel' : '') + (L.visible ? '' : ' off'), 'data-id': L.id });
+    const eye = el('button', { class: 'li-btn eye', type: 'button', title: L.visible ? '숨기기' : '보이기', 'aria-label': L.visible ? '숨기기' : '보이기', html: icon(L.visible ? 'eye' : 'eyeOff', 16) });
+    eye.addEventListener('click', e => { e.stopPropagation(); toggleVisible(L); });
+    const ic = el('span', { class: 'li-ic', html: icon(TYPES[L.type].icon, 15) });
+    const nm = el('span', { class: 'li-name', text: L.name || TYPES[L.type].label });
+    const up = el('button', { class: 'li-btn mv', type: 'button', title: '앞으로', 'aria-label': '앞으로', html: icon('up', 14) });
+    up.disabled = (i === n - 1);
+    up.addEventListener('click', e => { e.stopPropagation(); moveLayer(L, 1); });
+    const dn = el('button', { class: 'li-btn mv', type: 'button', title: '뒤로', 'aria-label': '뒤로', html: icon('down', 14) });
+    dn.disabled = (i === 0);
+    dn.addEventListener('click', e => { e.stopPropagation(); moveLayer(L, -1); });
+    row.append(eye, ic, nm, up, dn);
+    row.addEventListener('click', () => selectLayer(L.id));
+    list.append(row);
+  }
+}
+
+function renderTypeGrid(layer){
+  const box = $('#typeGrid');
+  box.innerHTML = '';
+  TYPE_ORDER.forEach(t => {
+    const b = el('button', { class: 'tbtn' + (layer.type === t ? ' active' : ''), type: 'button', title: TYPES[t].label, 'data-type': t, html: icon(TYPES[t].icon, 18) + '<span>' + TYPES[t].short + '</span>' });
+    b.addEventListener('click', () => changeType(layer, t));
+    box.append(b);
+  });
+}
+
+function renderTypeOpts(layer){
+  const box = $('#typeOpts');
+  box.innerHTML = '';
+  const add = (...nodes) => { nodes.forEach(n => { if (n) box.append(n); }); };
+  const d = domMap.get(layer.id);
+  if (layer.type === 'grid'){
+    add(mkPills('패턴', [{ v: 'grid', t: '격자' }, { v: 'cross', t: '십자' }, { v: 'diag', t: '대각선' }], layer.grid.style, v => { layer.grid.style = v; drawGrid(layer); scheduleSave(); }));
+    add(el('div', { class: 'hint-line', text: '초점·모서리 정렬용 테스트 패턴 — 투사 후 이 면을 실제 물체 모서리에 맞춰 보세요.' }));
+  } else if (layer.type === 'neon'){
+    const n = layer.neon;
+    add(mkColor('색상', n.color, v => { n.color = v; styleNeon(layer, d); scheduleSave(); }));
+    add(mkRange('두께', n.thickness, 2, 60, 1, v => v + 'px', v => { n.thickness = v; styleNeon(layer, d); scheduleSave(); }));
+    add(mkRange('모서리', n.radius, 0, 400, 2, v => v + 'px', v => { n.radius = v; styleNeon(layer, d); scheduleSave(); }));
+    add(mkPills('무드', [{ v: 'steady', t: '고정' }, { v: 'pulse', t: '펄스' }, { v: 'blink', t: '점멸' }], n.mode, v => { n.mode = v; styleNeon(layer, d); scheduleSave(); }));
+    add(mkRange('속도', n.speed, 0.2, 3, 0.1, v => v.toFixed(1) + '×', v => { n.speed = v; styleNeon(layer, d); scheduleSave(); }));
+  } else if (layer.type === 'text'){
+    const t = layer.text;
+    add(mkText('문구', t.content, v => { t.content = v; styleText(layer, d); scheduleSave(); }, { max: 80, ph: '간판에 표시할 문구' }));
+    add(mkRange('글자 크기', t.size, 24, 400, 2, v => v + 'px', v => { t.size = v; styleText(layer, d); scheduleSave(); }));
+    add(mkColor('색상', t.color, v => { t.color = v; styleText(layer, d); scheduleSave(); }));
+    add(mkCheck('네온 글로우', t.glow, v => { t.glow = v; styleText(layer, d); scheduleSave(); }));
+    add(mkPills('모션', [{ v: 'scrollL', t: '스크롤 ←' }, { v: 'scrollR', t: '스크롤 →' }, { v: 'pulse', t: '펄스' }, { v: 'static', t: '고정' }], t.motion, v => { t.motion = v; styleText(layer, d); scheduleSave(); }));
+    add(mkRange('속도', t.speed, 0.2, 4, 0.1, v => v.toFixed(1) + '×', v => { t.speed = v; styleText(layer, d); scheduleSave(); }));
+  } else if (layer.type === 'image' || layer.type === 'video'){
+    const isImg = layer.type === 'image';
+    const pickBtn = el('button', { class: 'btn primary block', type: 'button', html: icon(isImg ? 'image' : 'video', 16) + '<span>' + (isImg ? '이미지 파일 선택' : '영상 파일 선택') + '</span>' });
+    pickBtn.addEventListener('click', () => pickMedia(layer, isImg ? 'image' : 'video'));
+    add(pickBtn);
+    if (layer.media.kind === layer.type && layer.media.fileName){
+      add(el('div', { class: 'file-line' }, el('b', { text: layer.media.fileName }), el('span', { text: layer._url ? '· 올라감' : '· 다시 선택 필요' })));
+    }
+    if (!isImg){
+      const playing = layer.video.playing && !!layer._url;
+      const vbtn = el('button', { class: 'btn block', type: 'button', id: 'btnPlayPause', html: icon(playing ? 'pause' : 'play', 15) + '<span>' + (playing ? '일시정지' : '재생') + '</span>' });
+      vbtn.addEventListener('click', () => toggleVideo(layer));
+      add(vbtn);
+    }
+    add(mkSelect('맞춤', [{ v: 'cover', t: '꽉 채우기 (cover)' }, { v: 'contain', t: '전체 보이기 (contain)' }, { v: 'stretch', t: '늘이기 (stretch)' }], layer.fit, v => { layer.fit = v; applyStyle(layer); scheduleSave(); }));
+    add(el('div', { class: 'hint-line', text: isImg
+      ? (layer._url ? '올린 파일은 이 브라우저 안에서만 표시돼요. 새로고침 후에는 다시 선택이 필요해요.' : 'PNG · JPG · WebP · GIF · 파일은 어디에도 전송되지 않아요.')
+      : (layer._url ? '자동 반복(loop) · 무음(muted)으로 소리 없이 계속 재생돼요.' : 'MP4 · WebM · 자동 반복(loop) · 무음(muted)으로 재생돼요.') }));
+  }
+}
+
+function renderCommon(layer){
+  const box = $('#commonOpts');
+  box.innerHTML = '';
+  box.append(mkRange('불투명도', Math.round(layer.opacity * 100), 0, 100, 1, v => v + '%', v => { layer.opacity = v / 100; applyLayer(layer); scheduleSave(); }));
+  box.append(mkRange('밝기', Math.round(layer.brightness * 100), 20, 250, 1, v => v + '%', v => { layer.brightness = v / 100; applyLayer(layer); scheduleSave(); }));
+
+  const fh = el('button', { class: 'btn sm' + (layer.flipH ? ' on' : ''), type: 'button', title: '좌우 반전', html: icon('flipH', 15) + '<span>좌우반전</span>' });
+  fh.addEventListener('click', () => { layer.flipH = !layer.flipH; fh.classList.toggle('on', layer.flipH); applyLayer(layer); scheduleSave(); });
+  const fv = el('button', { class: 'btn sm' + (layer.flipV ? ' on' : ''), type: 'button', title: '상하 반전', html: icon('flipV', 15) + '<span>상하반전</span>' });
+  fv.addEventListener('click', () => { layer.flipV = !layer.flipV; fv.classList.toggle('on', layer.flipV); applyLayer(layer); scheduleSave(); });
+  const rs = el('button', { class: 'btn sm', type: 'button', title: '이 면의 모서리 위치를 기본 사각형으로 되돌립니다', html: icon('reset', 15) + '<span>면 초기화</span>' });
+  rs.addEventListener('click', () => { layer.quad = defaultQuad(0); applyGeometry(layer); renderOverlay(); scheduleSave(); toast('모서리 위치를 초기화했어요'); });
+  box.append(el('div', { class: 'row btns' }, fh, fv, rs));
+}
+
+function renderPanel(){
+  const layer = state.layers.length ? selectedLayer() : null;
+  const body = $('#panelBody'), empty = $('#panelEmpty');
+  if (!layer){
+    body.style.display = 'none';
+    empty.style.display = 'flex';
+    return;
+  }
+  empty.style.display = 'none';
+  body.style.display = 'flex';
+  $('#selIndex').textContent = (state.layers.indexOf(layer) + 1) + ' / ' + state.layers.length;
+  $('#hiddenBadge').style.display = layer.visible ? 'none' : '';
+  const nameInput = $('#layerName');
+  if (document.activeElement !== nameInput) nameInput.value = layer.name;
+  renderLayerList();
+  renderTypeGrid(layer);
+  renderTypeOpts(layer);
+  renderCommon(layer);
+}
+
+/* ============================================================
+   12. 가이드 · 투사 모드 · 전체화면 · 토스트
+   ============================================================ */
+function drawGuides(){
+  if (!state.guides){ guidesEl.innerHTML = ''; return; }
+  const W = vw, H = vh, s = [];
+  s.push('<g fill="none" stroke="#5fd8ff" stroke-opacity=".10" stroke-width="1">');
+  for (let i = 1; i < 10; i++){
+    if (i === 5) continue;
+    s.push('<line x1="' + (W * i / 10) + '" y1="0" x2="' + (W * i / 10) + '" y2="' + H + '"/>');
+    s.push('<line x1="0" y1="' + (H * i / 10) + '" x2="' + W + '" y2="' + (H * i / 10) + '"/>');
+  }
+  s.push('</g>');
+  s.push('<g fill="none" stroke="#5fd8ff" stroke-opacity=".26" stroke-width="1">');
+  s.push('<line x1="' + (W / 3) + '" y1="0" x2="' + (W / 3) + '" y2="' + H + '"/><line x1="' + (2 * W / 3) + '" y1="0" x2="' + (2 * W / 3) + '" y2="' + H + '"/>');
+  s.push('<line x1="0" y1="' + (H / 3) + '" x2="' + W + '" y2="' + (H / 3) + '"/><line x1="0" y1="' + (2 * H / 3) + '" x2="' + W + '" y2="' + (2 * H / 3) + '"/>');
+  s.push('</g>');
+  s.push('<g fill="none" stroke="#5fd8ff" stroke-opacity=".5" stroke-width="1.2" stroke-dasharray="6 7"><line x1="' + (W / 2) + '" y1="0" x2="' + (W / 2) + '" y2="' + H + '"/><line x1="0" y1="' + (H / 2) + '" x2="' + W + '" y2="' + (H / 2) + '"/></g>');
+  s.push('<rect x="' + (W * 0.04) + '" y="' + (H * 0.04) + '" width="' + (W * 0.92) + '" height="' + (H * 0.92) + '" fill="none" stroke="#5fd8ff" stroke-opacity=".34" stroke-width="1.2" stroke-dasharray="10 8"/>');
+  guidesEl.innerHTML = s.join('');
+}
+function setGuides(on){
+  state.guides = !!on;
+  document.body.classList.toggle('guides-on', state.guides);
+  const b = $('#btnGuides');
+  if (b){ b.classList.toggle('on', state.guides); b.setAttribute('aria-pressed', state.guides ? 'true' : 'false'); }
+  drawGuides();
+}
+
+function setProjection(on){
+  state.projection = !!on;
+  document.body.classList.toggle('projection', state.projection);
+  if (state.projection){
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if (drag) endDrag();
+  }
+}
+
+function toggleFullscreen(){
+  const de = document.documentElement;
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  if (!fsEl){
+    const req = de.requestFullscreen || de.webkitRequestFullscreen;
+    if (!req){ toast('이 브라우저는 전체화면을 지원하지 않아요', 'warn'); return; }
+    try {
+      const p = req.call(de);
+      if (p && p.catch) p.catch(() => toast('전체화면을 켤 수 없어요 — 브라우저가 막았어요', 'warn'));
+    } catch (e){ toast('전체화면을 켤 수 없어요', 'warn'); }
+  } else {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (exit){ try { const p = exit.call(document); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  }
+}
+
+function toast(msg, kind, ms){
+  const box = $('#toasts');
+  while (box.children.length >= 3) box.firstChild.remove();
+  const t = el('div', { class: 'toast ' + (kind || 'ok'), text: msg });
+  box.append(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 260); }, ms || 2400);
+}
+
+/* ============================================================
+   13. 이벤트 바인딩 · 초기화
+   ============================================================ */
+function onResize(){
+  const nw = window.innerWidth, nh = window.innerHeight;
+  if (nw === vw && nh === vh){ pendingResize = false; return; }
+  // 모바일에서 입력칸을 누르면 가상 키보드가 올라와 innerHeight 가 줄어든다 — 이 때는 면 좌표를 재계산하지 않는다
+  const ae = document.activeElement;
+  const typingNow = !!(ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT'));
+  if (typingNow){ pendingResize = true; return; }
+  pendingResize = false;
+  vw = nw; vh = nh;
+  overlayEl.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
+  guidesEl.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
+  drawGuides();
+  state.layers.forEach(L => applyGeometry(L));
+  renderOverlay();
+}
+let pendingResize = false;
+
+function bindUI(){
+  $('#btnAdd').addEventListener('click', addLayer);
+  $('#btnDup').addEventListener('click', () => { const L = selectedLayer(); if (!L){ toast('먼저 면을 선택하세요', 'info'); return; } duplicateLayer(L); });
+  $('#btnDel').addEventListener('click', () => { const L = selectedLayer(); if (!L){ toast('먼저 면을 선택하세요', 'info'); return; } deleteLayer(L); });
+  $('#btnGuides').addEventListener('click', () => setGuides(!state.guides));
+  $('#btnDemo').addEventListener('click', () => loadDemo(true));
+  $('#btnExport').addEventListener('click', exportJSON);
+  $('#btnImport').addEventListener('click', () => { const inp = $('#fileJson'); inp.value = ''; inp.click(); });
+  $('#btnFull').addEventListener('click', toggleFullscreen);
+  $('#btnProj').addEventListener('click', () => setProjection(true));
+  $('#projHot').addEventListener('click', () => setProjection(false));
+
+  $('#fileJson').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => importJSONText(String(rd.result || ''));
+    rd.onerror = () => toast('파일을 읽을 수 없어요', 'warn');
+    rd.readAsText(f);
+  });
+  $('#fileImage').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    const layer = getLayer(e.target.dataset.layer);
+    if (f && layer) acceptMedia(layer, 'image', f);
+  });
+  $('#fileVideo').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    const layer = getLayer(e.target.dataset.layer);
+    if (f && layer) acceptMedia(layer, 'video', f);
+  });
+
+  $('#layerName').addEventListener('input', e => {
+    const L = selectedLayer(); if (!L) return;
+    L.name = e.target.value.slice(0, 24);
+    L.autoName = false;
+    renderLayerList();
+    scheduleSave();
+  });
+  $('#layerName').addEventListener('blur', e => {
+    const L = selectedLayer(); if (!L) return;
+    if (!L.name.trim()){ L.name = TYPES[L.type].label; e.target.value = L.name; renderLayerList(); scheduleSave(); }
+  });
+
+  window.addEventListener('keydown', e => {
+    const t = e.target;
+    const typing = !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable));
+    if (e.key === 'Escape'){
+      if (state.projection){ setProjection(false); e.preventDefault(); }
+      else if (typing && t.blur) t.blur();
+      return;
+    }
+    if (typing) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const code = e.code || '';
+    if (code === 'KeyH'){ e.preventDefault(); setProjection(!state.projection); return; }
+    if (code === 'KeyF'){ e.preventDefault(); toggleFullscreen(); return; }
+    if (code === 'KeyG'){ e.preventDefault(); setGuides(!state.guides); return; }
+    if (e.key && e.key.indexOf('Arrow') === 0){
+      const L = selectedLayer(); if (!L) return;
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+      L.quad = L.quad.map(p => ({ x: p.x + dx / vw, y: p.y + dy / vh }));
+      applyGeometry(L);
+      renderOverlay();
+      scheduleSave();
+    }
+  });
+
+  window.addEventListener('resize', onResize);
+  window.addEventListener('focusout', () => { setTimeout(() => { if (pendingResize) onResize(); }, 350); });
+  window.addEventListener('orientationchange', () => setTimeout(onResize, 150));
+  stageEl.addEventListener('dblclick', () => { if (state.projection) setProjection(false); });
+  stageEl.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+function init(){
+  vw = window.innerWidth; vh = window.innerHeight;
+  overlayEl.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
+  guidesEl.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
+  drawGuides();
+  bindUI();
+  const r = loadSaved();
+  if (!r.loaded){
+    loadDemo(false);
+  } else if (r.needsMedia){
+    setTimeout(() => toast('저장된 장면을 불러왔어요 · 이미지·영상은 다시 선택이 필요해요', 'info', 3600), 500);
+  }
+  // 테스트·디버그용 읽기 훅
+  window.__beamMap = { state: state, getLayer: getLayer, serialize: serializeExport, quadValid: quadValid, homography: homography };
+}
+init();
+
+})();
+</script>
+</body>
+</html>
