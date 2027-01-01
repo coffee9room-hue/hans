@@ -3,6 +3,9 @@
  *  - 사진은 화면에 '맞춤(contain)'으로 꽉 채우고, 그 위에 눈동자 카드를 벡터로 합성합니다.
  *  - 확대 계산:  screen = 중심 + 팬 + (사진픽셀 - 사진중심) * s0 * z
  *  - 카드는 배율과 무관하게 사진 원본 픽셀 좌표에서 다시 그리므로 확대해도 선명합니다.
+ *  - 확대 배율 연동 페이드인(config.js zoomReveal): 1x~2.4x 는 카드 불투명도 0(원본 사진 그대로),
+ *    2.5x~6.0x 는 smoothstep 으로 0→1, 6.0x 이상에서 카드가 온전히 드러납니다.
+ *    마술사 연습 모드처럼 미리보기가 목적이면 opts.zoomReveal = false 로 항상 보이게 합니다.
  */
 (function () {
   'use strict';
@@ -10,11 +13,13 @@
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+  function smoothstep(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
 
   function create(canvas, opts) {
     opts = opts || {};
     var useGestures = opts.gestures !== false;
     var calibrate = !!opts.calibrate;
+    var useZoomReveal = opts.zoomReveal !== false;
     var ctx = canvas.getContext('2d', { alpha: false });
 
     var img = new Image();
@@ -27,6 +32,14 @@
     var readyCbs = [];
 
     var minZ = CFG.zoom.minZoom, maxZ = CFG.zoom.maxZoom;
+
+    /* 확대 배율 연동 페이드인 배율(0~1). 1x~start 는 0 → 원본 사진과 픽셀까지 같음 */
+    function zoomRevealAlpha(zz) {
+      if (!useZoomReveal) return 1;
+      var zr = CFG.zoomReveal;
+      if (!zr || !(zr.full > zr.start)) return 1;
+      return smoothstep((zz - zr.start) / (zr.full - zr.start));
+    }
 
     /* ---------- 크기 ---------- */
     function measure() {
@@ -78,16 +91,18 @@
       }
 
       if (card && card.suit) {
-        var a = reveal;
-        for (var i = 0; i < CFG.eyes.length; i++) {
-          var e = CFG.eyes[i];
-          var sx = ox + e.x * k, sy = oy + e.y * k;
-          var pad = e.radius * k * 2 + 4;
-          if (sx < -pad || sy < -pad || sx > vw + pad || sy > vh + pad) continue;
-          ctx.save();
-          ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
-          window.EyeComposite.drawEyeCard(ctx, e, card.suit, card.rank, a);
-          ctx.restore();
+        var a = reveal * zoomRevealAlpha(z);
+        if (a > 0.001) {
+          for (var i = 0; i < CFG.eyes.length; i++) {
+            var e = CFG.eyes[i];
+            var sx = ox + e.x * k, sy = oy + e.y * k;
+            var pad = e.radius * k * 2 + 4;
+            if (sx < -pad || sy < -pad || sx > vw + pad || sy > vh + pad) continue;
+            ctx.save();
+            ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
+            window.EyeComposite.drawEyeCard(ctx, e, card.suit, card.rank, a);
+            ctx.restore();
+          }
         }
       }
 
