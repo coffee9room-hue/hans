@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>루시드매직</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #ffffff; overflow: hidden; overscroll-behavior: none; }
+  body { position: fixed; inset: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+
+  /* ---------- 리허설(연습) 모드에서만 보이는 가이드 ---------- */
+  #guide { position: fixed; left: 0; right: 0; bottom: 0; height: 45%; visibility: hidden; opacity: 0; transition: opacity .16s ease; pointer-events: none; }
+  body.rehearsal #guide { visibility: visible; opacity: 1; }
+  #grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr);
+          gap: 6px; padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
+  #guide.inactive #grid { opacity: .34; }
+  .cell { display: flex; align-items: center; justify-content: center; border: 1.5px dashed rgba(255,255,255,.8); border-radius: 12px;
+          background: rgba(18,18,24,.15); color: #fff; font: 800 clamp(17px, 5.4vw, 32px)/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+          text-shadow: 0 1px 3px rgba(0,0,0,.85); }
+  .cell.sel { background: rgba(255,214,90,.72); border-style: solid; border-color: #ffe08a; color: #16161c; text-shadow: none; }
+  .cell.cancel, .cell.confirm { font-size: clamp(14px, 4.3vw, 26px); letter-spacing: -.02em; }
+  .cell.cancel { border-color: rgba(255,160,160,.85); }
+  .cell.confirm.ready { background: rgba(110,235,150,.62); border-style: solid; border-color: #8ef2b0; color: #0d1f13; text-shadow: none; }
+  #swipeHint { position: absolute; left: 50%; top: -46px; transform: translateX(-50%); white-space: nowrap; padding: 6px 14px; border-radius: 999px;
+               background: rgba(15,15,20,.68); color: #fff; opacity: .95;
+               font: 800 clamp(15px, 4.4vw, 26px)/1.1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+               letter-spacing: .04em; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+
+  #info { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translateX(-50%);
+          max-width: 88vw; padding: 7px 12px; border-radius: 999px; background: rgba(15,15,20,.72); color: #fff;
+          font: 600 12.5px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: none; text-align: center; pointer-events: none; white-space: nowrap; }
+  body.rehearsal #info { display: block; }
+
+  #loupe { position: fixed; right: 10px; top: calc(env(safe-area-inset-top, 0px) + 86px); width: 128px; height: 128px;
+           border-radius: 16px; box-shadow: 0 4px 18px rgba(0,0,0,.45); display: none; background: #1a1410; pointer-events: none; }
+  body.rehearsal #loupe { display: block; }
+
+  /* ---------- 숨은 QR 오버레이 (우상단 2연속 탭) ---------- */
+  #qrOverlay { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+               background: rgba(10,10,14,.94); color: #fff; padding: 20px; box-sizing: border-box; text-align: center; z-index: 10;
+               font: 500 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #qrOverlay.open { display: flex; }
+  #qrOverlay h2 { margin: 0; font-size: 17px; font-weight: 700; opacity: .9; }
+  #qrBox { background: #fff; padding: 12px; border-radius: 14px; line-height: 0; }
+  #qrBox svg, #qrBox img { width: min(62vw, 300px); height: auto; display: block; }
+  #qrRoom { font: 800 30px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .18em; }
+  #qrUrl { font-size: 11.5px; opacity: .7; word-break: break-all; max-width: 90vw; }
+  #qrStatus { font-size: 13px; opacity: .85; }
+  #qrOverlay .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #qrOverlay button { appearance: none; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.10); color: #fff;
+                      font: 600 14px/1 system-ui, sans-serif; padding: 11px 14px; border-radius: 10px; }
+  #qrOverlay button.primary { background: #ffd65a; color: #16161c; border-color: transparent; }
+  #qrOverlay a { color: #ffd65a; font-size: 12.5px; word-break: break-all; }
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="한상민 마술사"></canvas>
+
+<div id="guide" aria-hidden="true">
+  <div id="swipeHint">↑♠&nbsp;&nbsp;→♥&nbsp;&nbsp;↓♦&nbsp;&nbsp;←♣</div>
+  <div id="grid"></div>
+</div>
+
+<div id="info"></div>
+<canvas id="loupe" width="300" height="300"></canvas>
+
+<div id="qrOverlay">
+  <h2>관객용 QR · 이 화면은 우상단 2연속 탭으로 엽니다</h2>
+  <div id="qrBox"></div>
+  <div id="qrRoom">------</div>
+  <div id="qrUrl"></div>
+  <div id="qrStatus">연결 중…</div>
+  <div class="row">
+    <button id="btnClear">관객 화면 지우기</button>
+    <button id="btnResend">마지막 카드 다시 보내기</button>
+    <button id="btnNewRoom">새 방 QR 화면</button>
+    <button id="btnClose" class="primary">닫기</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="js/cardart.js"></script>
+<script src="js/eyecomposite.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/radio.js"></script>
+<script src="js/magician.js"></script>
+</body>
+</html>
