@@ -1,10 +1,13 @@
 /* 실시간 상태 전달 — 서버 0원 · 가입 없음
  *
- *  1) 전파(기본): ntfy 규격 공개 서버 (ntfy.envs.net / ntfy.adminforge.de)
+ *  1) 전파(기본): ntfy 규격 공개 서버 (기본 ntfy.adminforge.de / 예비 ntfy.envs.net)
  *     - 발행:  POST {base}/{topic}  (본문 = JSON 문자열, text/plain → CORS 사전요청 없음)
+ *              실패 응답이면 HTTP 상태코드와 ntfy 오류코드(예: HTTP 429 (42904))를 Error 에 담아 던집니다.
  *     - 구독:  EventSource {base}/{topic}/sse?since=all|{lastId}
  *              (서버 캐시 12시간을 다시 보내 줘서 늦게 접속한 관객도 최신 상태를 바로 받음)
  *     ※ ntfy.sh 공식 서버는 외부 웹페이지 발행(Origin 헤더)을 403 blocked 로 막아서 쓰지 않습니다(2027-01-01 실측).
+ *     ※ ntfy.envs.net 은 서버 전체 토픽 수 한도 초과 시 HTTP 429 {code:42904} 로 새 토픽 발행을 거부해서(실측)
+ *        예비로 내렸습니다. 기본은 ntfy.adminforge.de (config.js servers[0], defaultServer: 0).
  *  2) 전파(예비): MQTT over WSS (EMQX / HiveMQ) — 여럿이 한 와이파이에 몰릴 때 대안, retained 로 복구
  *  3) 같은 기기 폴백: BroadcastChannel + localStorage (인터넷 없이 같은 폰/PC의 다른 탭끼리)
  *
@@ -23,7 +26,7 @@
     var idx = clampInt(opts.serverIndex, 0, R.servers.length - 1);
     var srv = R.servers[idx];
     var closed = false;
-    var st = { connected: false, detail: '연결 중…', transport: srv.type, server: srv.label, polls: 0 };
+    var st = { connected: false, detail: '연결 중…', transport: srv.type, server: srv.label, polls: 0, lastError: null, lastErrorAt: 0 };
 
     function clampInt(v, a, b) { v = parseInt(v, 10); if (isNaN(v)) v = a; return v < a ? a : (v > b ? b : v); }
     function emitStatus() { if (opts.onStatus) { try { opts.onStatus({ connected: st.connected, detail: st.detail, transport: st.transport, server: st.server }); } catch (e) {} } }
@@ -158,8 +161,19 @@
         signal: ctrl ? ctrl.signal : undefined
       }).then(function (r) {
         if (to) clearTimeout(to);
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.text();      // JSON 이 아닌 응답이어도 성공 처리
+        if (r.ok) return r.text();      // JSON 이 아닌 응답이어도 성공 처리
+        // 실패(예: 429 토픽 한도, 403 blocked) → 상태코드·ntfy 오류코드를 보존한 Error 로 거부
+        return r.text().then(function (t) {
+          var code = '', detail = '';
+          try { var j = JSON.parse(t); if (j && j.code !== undefined) code = String(j.code); if (j && j.error) detail = String(j.error); } catch (e) { detail = String(t || '').slice(0, 160); }
+          var err = new Error('HTTP ' + r.status + (code ? ' (' + code + ')' : '') + (detail ? ' · ' + detail : ''));
+          err.status = r.status; err.code = code; err.detail = detail;
+          throw err;
+        }, function () {
+          var err = new Error('HTTP ' + r.status);
+          err.status = r.status; err.code = ''; err.detail = '';
+          throw err;
+        });
       }, function (e) { if (to) clearTimeout(to); throw e; });
     }
 
@@ -215,8 +229,13 @@
 
     function publish(state) {
       localPublish(state);
-      if (srv.type === 'ntfy') return publishNtfy(state);
-      return publishMqtt(state);
+      var p = (srv.type === 'ntfy') ? publishNtfy(state) : publishMqtt(state);
+      // 마지막 발행 오류를 클라이언트 상태에도 남깁니다(테스트·진단용). 원래 약속(p)의 성공/실패는 그대로 전달.
+      p.then(function () { st.lastError = null; st.lastErrorAt = 0; }, function (e) {
+        st.lastError = String((e && e.message) || e);
+        st.lastErrorAt = Date.now();
+      });
+      return p;
     }
 
     function close() {

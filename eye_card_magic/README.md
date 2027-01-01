@@ -38,7 +38,7 @@ eye_card_magic/
 ## 2. 공연 사용법 (배포 후)
 
 1. **`qr.html`을 엽니다.** → 방 코드(6자리)가 새로 생기고 관객용 QR이 뜹니다.
-   - 전달 경로(ntfy.envs.net / ntfy.adminforge.de / MQTT)는 자동으로 가장 빠른 ntfy 서버를 고릅니다. 바꾸고 싶으면 목록에서 탭.
+   - 전달 경로는 **기본이 `ntfy.adminforge.de`(0번)** 이고, `qr.html`을 열 때 그 방 토픽으로 **실제 POST 발행 확인**을 한 번 해서 발행 가능한 서버를 고릅니다(발행 불가면 예비 `ntfy.envs.net` → MQTT 순으로 자동 전환). 바꾸고 싶으면 목록에서 탭.
 2. **"마술사 모드 시작"** → `magician.html?room=코드` (마술사 폰). 화면에는 관객과 똑같은 **깨끗한 사진 한 장**만 보입니다.
 3. 관객이 QR을 찍으면 `index.html?room=코드`가 열리고 같은 사진이 뜹니다(대기).
 4. 관객이 색 → 모양 → 숫자를 말하는 동안, 마술사는 폰에서 아래 제스처로 세팅합니다(화면은 계속 깨끗).
@@ -132,8 +132,12 @@ eye_card_magic/
    └─ (예비) MQTT over WSS retain ─────► broker.emqx.io / broker.hivemq.com
 ```
 
-- **기본 경로**: `ntfy.envs.net` 또는 `ntfy.adminforge.de` (ntfy 규격 공개 서버)
+- **기본 경로**: `ntfy.adminforge.de` (기본 0번, `b=0`) / `ntfy.envs.net` (예비 1번, `b=1`) — ntfy 규격 공개 서버
   - `ntfy.sh` 공식 서버는 외부 웹페이지(Origin 헤더가 붙는) 발행을 **403 blocked**로 거부합니다(2027-01-01 직접 확인). 그래서 공개 커뮤니티 서버를 씁니다.
+  - **`ntfy.envs.net`은 서버 전체 토픽 수 한도에 걸리면 HTTP 429 `{"code":42904,"error":"limit reached: the total number of topics on the server has been reached…"}`로 새 방(새 토픽) 발행을 거부**합니다(2027-01-01 실측 — 실제 폰에서 `♥5✗`, 발행 실패의 원인이었음). 그래서 기본 서버를 `ntfy.adminforge.de`로 올리고 envs.net은 예비로 내렸습니다.
+  - `qr.html`의 서버 확인은 `GET /v1/health`가 아니라 **그 방 토픽에 POST(`{"probe":1}`) 한 번**을 넣어 봅니다. envs.net은 토픽 한도에 걸려도 `/v1/health`는 200을 주기 때문입니다. 이 probe 본문은 관객 화면이 seq/room 검증에서 무시합니다.
+  - 서버 목록 순서가 바뀌면 `config.js`의 `radio.serverOrderVersion`을 올립니다 — 기기에 저장된 옛 서버 번호(`lucid_ec_server`)가 다른 서버를 가리키지 않도록 무효화됩니다.
+  - 마술사 화면에서 발행이 실패하면 상태 문구·기록에 실제 HTTP 상태코드가 남습니다(예: `전송 실패 HTTP 429(42904) — 자동 재시도`, 콘솔 `console.warn`에도 같은 코드·서버명).
   - 관객 구독은 `?since=all`(또는 마지막 메시지 id)을 붙여, **확정 후에 QR을 찍은 늦은 관객도** 서버 캐시에서 최신 상태를 바로 받습니다.
   - SSE가 끊기면 2.6초 간격 폴링으로 전환하고, 7초 넘게 복구되지 않으면 EventSource를 닫고 백오프로 다시 연결합니다. 화면을 껐다 켜면(`visibilitychange`/`pageshow`) 즉시 재연결합니다.
 - **예비 경로(MQTT)**: `qr.html`에서 EMQX/HiveMQ를 고르면 `vendor/mqtt.min.js`를 그때만 불러 WSS(retained)로 동작합니다. 같은 와이파이에 관객이 30명 넘게 몰릴 때의 대안입니다.
@@ -147,6 +151,8 @@ eye_card_magic/
 |---|---|
 | 확정 → 관객 수신 지연 (ntfy.envs.net, 5회) | 181~184ms (중앙값 **182ms**) |
 | ntfy.adminforge.de 지연 | 190ms |
+| **기본 서버 전환 후 재실측** — `qr.html` 자동 선택 → adminforge(`b=0`) → 확정 → 관객 수신 3회 (`♥7`·`♠A`·`♦Q`) | **186~188ms** (발행 ack 185~187ms), `src:'radio'`(실제 SSE) |
+| ntfy.envs.net 새 토픽 발행 | **HTTP 429 (code 42904)** “total number of topics … reached” → 예비로 내림(기본도 adminforge로 변경) |
 | 확정 후 새로 접속한 관객(캐시 재생) | **645~725ms** 만에 최신 카드 수신 |
 | 100대 같은 와이파이 | 미검증 — 공개 서버 요청 한도(아래) 때문에 위험, MQTT 경로 권장 |
 | 인터넷 차단(오프라인) 같은 기기 다른 탭 | BroadcastChannel로 정상 수신 |
@@ -194,6 +200,7 @@ eye_card_magic/
 
 ### 전송
 - **ntfy 공개 서버는 남이 운영하는 무료 서버**입니다. 보장(SLA)이 없고, 2027-01-01 실측 한도는 **요청 60회/5분(IP당, 5초에 1개씩 회복), 메시지 약 17,000개/일, 캐시 12시간**이었습니다.
+  - **`ntfy.envs.net`은 서버 전체 토픽 수 한도 초과 시 HTTP 429(42904)로 새 방 발행을 거부**합니다(실측). 기본은 `ntfy.adminforge.de`이고, `qr.html`이 POST 발행 확인으로 걸러 예비 서버로 자동 전환합니다. 둘 다 안 되면 서버 목록에 `발행 불가 · HTTP 429`로 표시됩니다.
   - 관객이 같은 카페 와이파이(같은 IP)로 30명 넘게 몰리면 구독 요청이 한도에 걸려 늦게 붙을 수 있습니다. → **관객은 LTE/5G**로 접속하게 하고, 큰 공연이면 `qr.html`에서 **MQTT 경로**를 고르세요.
   - 서버가 죽거나 막히면 `qr.html`에서 다른 서버로 바꿔 새 QR을 띄우면 됩니다(방 코드와 `b=`가 함께 바뀜).
 - **MQTT 경로(EMQX/HiveMQ)는 이 작업 환경에서 8084/8884 포트가 막혀 있어 실제 연결을 검증하지 못했습니다.** 코드 경로(라이브러리 지연 로드·재연결·retained 구독)는 작성했지만, 공연 전에 `qr.html`에서 MQTT를 고른 뒤 실제 폰으로 한 번 테스트해 보세요.

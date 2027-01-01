@@ -44,8 +44,17 @@
   if (!room) { location.replace('qr.html'); return; }
   room = window.EyeRadio.normalizeRoom(room);
   var serverIndex = parseInt(q.get('b'), 10);
-  if (isNaN(serverIndex)) { serverIndex = parseInt(localStorage.getItem('lucid_ec_server'), 10); }
-  if (isNaN(serverIndex)) serverIndex = CFG.radio.defaultServer;
+  if (isNaN(serverIndex)) {
+    /* 기기에 저장된 서버 번호는 서버 순서(config.radio.serverOrderVersion)가 같을 때만 사용.
+       순서가 바뀌면 옛 번호가 다른 서버를 가리킬 수 있어 기본 서버로 돌아갑니다. */
+    var savedIdx = NaN, savedVer = null;
+    try {
+      savedVer = localStorage.getItem('lucid_ec_server_ver');
+      if (savedVer === String(CFG.radio.serverOrderVersion || 0)) savedIdx = parseInt(localStorage.getItem('lucid_ec_server'), 10);
+    } catch (e) {}
+    serverIndex = savedIdx;
+  }
+  if (isNaN(serverIndex) || serverIndex < 0 || serverIndex >= CFG.radio.servers.length) serverIndex = CFG.radio.defaultServer;
   var calibrate = q.get('calibrate') === '1';
 
   /* ---------- 가이드 모드/농도: 주소 파라미터 > 저장값 > 기본값(은은) ---------- */
@@ -195,6 +204,14 @@
     return seqCounter;
   }
 
+  /* 오류에서 HTTP 상태코드 꼬리표를 뽑습니다: 'HTTP 429' 또는 'HTTP 429(42904)' */
+  function httpTag(err) {
+    if (err && err.status) return 'HTTP ' + err.status + (err.code ? '(' + err.code + ')' : '');
+    var m = String((err && err.message) || err || '').match(/HTTP\s+(\d{3})(?:\s*\((\d+)\))?/);
+    return m ? ('HTTP ' + m[1] + (m[2] ? '(' + m[2] + ')' : '')) : '';
+  }
+  function errText(err) { return String((err && err.message) || err || ''); }
+
   /* fb = { label } 이 있으면 '확정' 피드백(진동·점·텍스트)까지 담당 */
   function publishState(card, fb) {
     var payload = {
@@ -223,9 +240,11 @@
       }
     }
     function onFail(err) {
-      rec.ok = false; rec.err = String(err);
-      statusText = '전송 실패 — 자동 재시도';
+      var tag = httpTag(err);
+      rec.ok = false; rec.err = errText(err); rec.status = (err && err.status) || 0; rec.code = (err && err.code) || ''; rec.httpTag = tag;
+      statusText = '전송 실패' + (tag ? ' ' + tag : '') + ' — 자동 재시도';
       updateInfo();
+      try { console.warn('[눈동자카드] 전송 실패 ' + (tag || '') + ' · ' + client.server.label + ' · #' + payload.seq + ' · ' + rec.err); } catch (e) {}
       if (lastPayload === payload && (fb || !card)) {   // 확정·재전송·지우기 실패 모두 알림
         buzz(PAT.fail, 'fail');
         dotBlink('k-fail', 3);
@@ -249,9 +268,11 @@
             }
           }
         }).catch(function (e2) {
-          rec.ok = false; rec.retryErr = String(e2);
-          statusText = '전송 실패 — 연결 확인';
+          var tag2 = httpTag(e2);
+          rec.ok = false; rec.retryErr = errText(e2); rec.retryStatus = (e2 && e2.status) || 0; rec.retryCode = (e2 && e2.code) || ''; rec.retryHttpTag = tag2;
+          statusText = '전송 실패' + (tag2 ? ' ' + tag2 : '') + ' — 연결 확인';
           updateInfo();
+          try { console.warn('[눈동자카드] 재시도 실패 ' + (tag2 || '') + ' · ' + client.server.label + ' · #' + payload.seq + ' · ' + rec.retryErr); } catch (e) {}
           if (lastPayload === payload && (fb || !card)) {
             buzz(PAT.fail, 'fail');
             dotBlink('k-fail', 3);
@@ -544,6 +565,7 @@
     publishes: publishes, vibeLog: vibeLog,
     getState: function () { return { st: st, lastPublishedCard: lastPublishedCard }; },
     getInfo: function () { return info.textContent; },
+    getStatusText: function () { return statusText; },
     getGuideMode: function () { return guideMode; },
     getGuideOp: function () { return guideOp; },
     setGuide: setGuide, cycleGuide: cycleGuide,
