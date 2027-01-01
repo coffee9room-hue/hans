@@ -17,6 +17,7 @@
   body[data-bg="stage"]{background:radial-gradient(ellipse at 50% 42%,#17142c 0%,#0a0916 52%,#030308 100%)}
   #cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;transform:scaleX(-1);opacity:1;
     transition:opacity .35s;z-index:0;background:#000;pointer-events:none}
+  body[data-facing="environment"] #cam{transform:none}
   body[data-bg="stage"] #cam{opacity:0}
   #fx{position:fixed;inset:0;z-index:2;display:block;touch-action:none}
 
@@ -60,6 +61,20 @@
   #clearBtn:active{background:rgba(255,90,90,.4)}
   body[data-mode="draw"] #clearBtn{display:inline-flex}
 
+  /* ---- action row: camera flip / photo / record ---- */
+  #actSeg button{display:inline-flex;align-items:center;gap:4px;padding:7px 10px;font-size:12px;font-variant-numeric:tabular-nums}
+  #actSeg button:active{background:rgba(255,255,255,.22)}
+  #camBtn.rear{background:rgba(255,255,255,.20);color:#fff}
+  #recBtn.rec{background:linear-gradient(135deg,#e8483c,#b3161a);color:#fff;box-shadow:0 2px 14px rgba(255,70,60,.5)}
+  .recDot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#fff;flex:none;animation:recPulse 1s ease-in-out infinite}
+  @keyframes recPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
+  #recFloat{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 54px);right:10px;z-index:12;align-items:center;gap:5px;
+    border:0;border-radius:16px;padding:8px 12px;font-size:12px;font-weight:700;font-family:inherit;color:#fff;cursor:pointer;
+    background:linear-gradient(135deg,#e8483c,#b3161a);box-shadow:0 4px 18px rgba(255,70,60,.45);font-variant-numeric:tabular-nums;line-height:1}
+  body.recording.ui-hidden #recFloat{display:inline-flex}
+  #flash{position:fixed;inset:0;z-index:30;background:#fff;opacity:0;pointer-events:none;transition:opacity .32s ease-out}
+  #flash.go{opacity:.9;transition:opacity .02s linear}
+
   #showBtn{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 10px);right:10px;z-index:11;border-radius:18px;
     padding:8px 12px;font-size:12px;font-weight:600;color:#fff;font-family:inherit;cursor:pointer;opacity:.55;line-height:1}
   body.ui-hidden #showBtn{display:block}
@@ -71,7 +86,7 @@
   #hint.show{opacity:1}
 
   /* ---- status chip ---- */
-  #statusChip{position:fixed;top:calc(env(safe-area-inset-top) + 108px);left:50%;transform:translateX(-50%);z-index:9;
+  #statusChip{position:fixed;top:calc(env(safe-area-inset-top) + 148px);left:50%;transform:translateX(-50%);z-index:9;
     padding:6px 13px;border-radius:999px;font-size:12px;display:flex;gap:7px;align-items:center;opacity:0;
     transition:opacity .45s;pointer-events:none;white-space:nowrap;max-width:92vw}
   body.ui-hidden #statusChip{opacity:0 !important}
@@ -97,7 +112,7 @@
   @media (max-height:480px){
     #dock{padding:5px;gap:4px}
     .seg button{padding:6px 9px;font-size:12px}
-    #statusChip{top:calc(env(safe-area-inset-top) + 86px)}
+    #statusChip{top:calc(env(safe-area-inset-top) + 126px)}
   }
 </style>
 </head>
@@ -129,10 +144,20 @@
       </div>
       <button id="clearBtn" title="그린 글씨 지우기">🧹 지우기</button>
     </div>
+    <div class="row sub" id="actRow">
+      <div class="seg" id="actSeg" aria-label="카메라 전환과 저장">
+        <button id="camBtn" type="button" title="후면 카메라로 전환" aria-label="후면 카메라로 전환">🔄 후면</button>
+        <button id="photoBtn" type="button" title="사진 저장 (PNG)" aria-label="사진 저장">📸 사진</button>
+        <button id="recBtn" type="button" title="영상 녹화" aria-label="영상 녹화">🔴 녹화</button>
+      </div>
+    </div>
   </div>
 </div>
 
 <button id="showBtn" aria-label="메뉴 보기">☰ 메뉴</button>
+<button id="recFloat" type="button" aria-label="녹화 중지하고 저장"><span class="recDot"></span><span id="recFloatTime">00:00</span> 중지</button>
+<div id="flash" aria-hidden="true"></div>
+<canvas id="cap" width="2" height="2" aria-hidden="true" style="position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></canvas>
 <div id="hint" class="glass"></div>
 <div id="statusChip" class="glass"><span id="statusSpin"></span><span id="statusText">✨ 마법 준비 중…</span></div>
 
@@ -247,7 +272,7 @@ function inkColor(role, a, seed){
 
 /* ---------------- state ---------------- */
 const S = {
-  mode: 'spark', theme: 'gold', bg: 'camera',
+  mode: 'spark', theme: 'gold', bg: 'camera', facing: 'user',   // facing: 'user' = 전면(selfie mirror) / 'environment' = 후면(unmirrored)
   W: 1, H: 1, dpr: 1,
   pointerMode: false,
   stats: { frames:0, detects:0, bursts:0, orbs:0, cards:0, clears:0 }
@@ -261,6 +286,10 @@ const ctx = cv.getContext('2d');
 const hintEl = $('#hint');
 const statusChip = $('#statusChip'), statusText = $('#statusText'), statusSpin = $('#statusSpin');
 const fallbackCard = $('#fallbackCard'), fbTitle = $('#fbTitle'), fbMsg = $('#fbMsg');
+const camBtn = $('#camBtn'), photoBtn = $('#photoBtn'), recBtn = $('#recBtn'), recFloat = $('#recFloat'), recFloatTime = $('#recFloatTime');
+const flashEl = $('#flash');
+const capCanvas = $('#cap');
+const capCtx = capCanvas.getContext('2d');
 
 /* ---------------- canvas / view ---------------- */
 let ink = null, inkCtx = null, inkW = 0, inkH = 0;
@@ -310,9 +339,11 @@ function updateView(){
   view.oy = (S.H - vh * sc) / 2;
 }
 function mapPt(lm){
-  // selfie mirror: raw x → 1-x, then object-fit:cover mapping
+  // front camera (user): selfie mirror → raw x becomes 1-x, then object-fit:cover mapping.
+  // rear camera (environment): video is NOT mirrored (CSS scaleX is off) → keep raw x so fingertips line up.
+  const nx = S.facing === 'environment' ? lm.x : (1 - lm.x);
   return {
-    x: view.ox + (1 - lm.x) * view.vw * view.s,
+    x: view.ox + nx * view.vw * view.s,
     y: view.oy + lm.y * view.vh * view.s
   };
 }
@@ -746,6 +777,21 @@ function loseTrack(tr){
   inkEnd('h'+tr.id);
 }
 
+function normalizeHandLabel(label){
+  if(!label) return '';
+  // MediaPipe's handedness assumes a mirrored selfie frame; rear camera frames are not mirrored → swap L/R
+  if(S.facing === 'environment'){
+    if(label === 'Left') return 'Right';
+    if(label === 'Right') return 'Left';
+  }
+  return label;
+}
+function resetHandState(){
+  for(const [id, tr] of tracks){ try { loseTrack(tr); } catch(_){} }
+  tracks.clear();
+  gatherSince = 0; gatherLock = false;
+}
+
 function processHands(res, now, dt){
   const lmList = (res && res.landmarks) ? res.landmarks : [];
   const seen = new Set();
@@ -758,8 +804,9 @@ function processHands(res, now, dt){
     if(!(hs > 2)) hs = 2;
     const px = (pts[0].x + pts[5].x + pts[9].x + pts[13].x + pts[17].x) / 5;
     const py = (pts[0].y + pts[5].y + pts[9].y + pts[13].y + pts[17].y) / 5;
-    const label = (res && res.handedness && res.handedness[i] && res.handedness[i][0])
+    const rawLabel = (res && res.handedness && res.handedness[i] && res.handedness[i][0])
       ? (res.handedness[i][0].categoryName || '') : '';
+    const label = normalizeHandLabel(rawLabel);
     // associate: prefer the same handedness label, otherwise fall back to the nearest palm
     let hit = null, bestD = Infinity, hitAny = null, bestAny = Infinity;
     for(const [id, tr] of tracks){
@@ -1035,6 +1082,8 @@ function bindPointer(){
 
 /* ---------------- camera + tracker ---------------- */
 let camState = 'init', camBusy = false, videoReady = false;
+let camSwitchPrev = null;   // facing before a front↔rear switch (null when not switching)
+let facingBusy = false;
 let trackerReady = false, trackerLoading = false, trackerFailed = false, trackerRecovering = false;
 let landmarker = null, visionMod = null, visionFileset = null, videoLast = -1, detectErrors = 0, lastDetectTs = 0;
 
@@ -1046,33 +1095,88 @@ function stopStream(){
   } catch(_){}
   video.srcObject = null;
 }
+function stopTracksOf(stream){
+  try { if(stream && stream.getTracks) stream.getTracks().forEach(t => { try { t.stop(); } catch(_){} }); } catch(_){}
+}
+function streamFacing(stream){
+  try {
+    const t = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+    const s = t && t.getSettings ? t.getSettings() : null;
+    return (s && s.facingMode) || '';
+  } catch(_){ return ''; }
+}
 
 const ua = navigator.userAgent || '';
 const inApp = /KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER\(inapp|DaumApps|EverytimeApp|Snapchat/i.test(ua)
   || (/Android/i.test(ua) && / wv\)/.test(ua));
 
-async function startCamera(){
-  if(NOCAM){ setPointerStatus('🖐 터치·마우스 체험 모드 (카메라 꺼짐)'); return; }
-  if(camBusy) return;
-  camBusy = true;
-  camState = 'starting';
-  setStatus('📷 카메라 준비 중…', true);
-  try {
-    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-      throw { name: 'NoMediaDevices' };
-    }
-    stopStream();   // release any earlier stream before opening a new one
-    let stream;
+async function openCameraStream(facing){
+  if(facing === 'user'){
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
+      return await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
         audio: false
       });
     } catch(e1){
       if(e1 && (e1.name === 'OverconstrainedError' || e1.name === 'ConstraintNotSatisfiedError' || e1.name === 'TypeError')){
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
-      } else throw e1;
+        return await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+      }
+      throw e1;
     }
+  }
+  // rear camera: ask for 'exact' first so a PC/webcam with no rear camera fails instead of silently handing back the front one
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+      audio: false
+    });
+    const f = streamFacing(st);
+    if(f && f !== 'environment'){ stopTracksOf(st); throw { name: 'NoRearCamera' }; }
+    return st;
+  } catch(e1){
+    const n = e1 && e1.name;
+    if(n === 'NotAllowedError' || n === 'PermissionDeniedError' || n === 'SecurityError' || n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError') throw e1;
+    // relaxed retry: accept only if the track itself reports 'environment' (so we never pretend the front camera is the rear one)
+    let st2 = null;
+    try {
+      st2 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    } catch(e2){
+      if(e2 && (e2.name === 'NotAllowedError' || e2.name === 'PermissionDeniedError' || e2.name === 'SecurityError')) throw e2;
+      throw { name: 'NoRearCamera' };
+    }
+    if(streamFacing(st2) === 'environment') return st2;
+    stopTracksOf(st2);
+    throw { name: 'NoRearCamera' };
+  }
+}
+
+function applyFacing(){
+  document.body.dataset.facing = S.facing;
+  const b = $('#camBtn');
+  if(!b) return;
+  const rear = S.facing === 'environment';
+  b.textContent = rear ? '🔄 전면' : '🔄 후면';
+  b.title = rear ? '전면 카메라로 전환' : '후면 카메라로 전환';
+  b.setAttribute('aria-label', b.title);
+  b.classList.toggle('rear', rear);
+}
+
+async function startCamera(){
+  if(NOCAM){ setPointerStatus('🖐 터치·마우스 체험 모드 (카메라 꺼짐)'); return 'nocam'; }
+  if(camBusy) return 'busy';
+  camBusy = true;
+  camState = 'starting';
+  const target = S.facing;
+  const prev = camSwitchPrev;
+  setStatus(target === 'environment' ? '📷 후면 카메라 준비 중…' : '📷 카메라 준비 중…', true);
+  try {
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      throw { name: 'NoMediaDevices' };
+    }
+    const hadStream = !!(video.srcObject && video.srcObject.getTracks && video.srcObject.getTracks().length);
+    stopStream();   // release any earlier stream before opening a new one
+    if(hadStream) await new Promise(r => setTimeout(r, 120));   // let phones fully release the previous camera before reopening
+    const stream = await openCameraStream(target);
     video.muted = true; video.playsInline = true;
     video.srcObject = stream;
     const metaOk = await new Promise(res => {
@@ -1085,23 +1189,69 @@ async function startCamera(){
     if(!metaOk || !video.videoWidth) throw { name: 'CameraTimeout' };
     try { await video.play(); }
     catch(e){ throw { name: 'PlayBlocked' }; }
+    S.facing = target;
+    applyFacing();
     updateView();
     videoReady = true;
     camState = 'running';
     S.pointerMode = false;
     hideFallback();
     camBusy = false;
+    camSwitchPrev = null;
+    if(prev && prev !== target){
+      showToast(target === 'environment' ? '🔄 후면 카메라로 전환했어요' : '🔄 전면 카메라로 전환했어요', 1400);
+    }
     if(!trackerReady && !trackerLoading) initTracker();
     else if(trackerReady){ setStatus('🖐 손을 카메라 앞에 보여주세요!', false); setTimeout(hideStatus, 2600); }
+    return 'ok';
   } catch(err){
     camBusy = false;
-    camState = 'error';
     stopStream();
+    videoReady = false;
+    const wasSwitch = !!camSwitchPrev;
+    camSwitchPrev = null;
+    if(wasSwitch){
+      // switching failed → go back to the camera that was working before
+      S.facing = prev;
+      applyFacing();
+      camState = 'init';
+      const name = err && err.name;
+      let msg;
+      if(target === 'environment'){
+        if(name === 'NoRearCamera' || name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError' || name === 'NotFoundError') msg = '후면 카메라가 없어 전면으로 유지했어요';
+        else if(name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') msg = '후면 카메라 권한이 없어 전면으로 유지했어요';
+        else if(name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') msg = '후면 카메라를 열 수 없어 전면으로 유지했어요';
+        else msg = '후면 카메라를 열지 못해 전면으로 유지했어요';
+      } else {
+        msg = '전면 카메라를 열지 못해 후면으로 유지했어요';
+      }
+      showToast(msg, 2400);
+      const back = await startCamera();
+      return back === 'ok' ? 'kept' : 'failed';
+    }
+    camState = 'error';
     handleCamError(err);
+    return 'error';
   }
 }
 
+async function toggleFacing(){
+  if(facingBusy) return 'busy';
+  if(NOCAM){ showToast('카메라 체험 모드에서는 전환할 수 없어요', 1800); return 'nocam'; }
+  if(camBusy || camState === 'starting') return 'busy';
+  facingBusy = true;
+  if(rec.active) stopRecording();            // save the clip before the picture flips
+  clearAllFX();                              // pointers, bursts, cards, ink strokes belong to the old mirror space
+  resetHandState();
+  camSwitchPrev = S.facing;
+  S.facing = S.facing === 'user' ? 'environment' : 'user';
+  const out = await startCamera();
+  facingBusy = false;
+  return out;
+}
+
 function handleCamError(err){
+  if(rec.active) stopRecording();
   const name = (err && err.name) || '';
   let title = '카메라를 열지 못했어요';
   let msg = '화면 터치·마우스 체험 모드로 동작해요. 화면을 드래그해서 마법을 써 보세요!';
@@ -1294,12 +1444,280 @@ function bindUI(){
   $('#showBtn').addEventListener('click', showUI);
   $('#retryCam').addEventListener('click', retryCamera);
   $('#fbClose').addEventListener('click', hideFallback);
+  camBtn.addEventListener('click', () => { toggleFacing(); });
+  photoBtn.addEventListener('click', () => { takePhoto(); });
+  recBtn.addEventListener('click', () => { toggleRecording(); });
+  recFloat.addEventListener('click', () => { stopRecording(); });
   window.addEventListener('keydown', e => {
     if(e.key === '1') setMode('spark');
     else if(e.key === '2') setMode('card');
     else if(e.key === '3') setMode('draw');
     else if(e.key === 'h' || e.key === 'H'){ if(document.body.classList.contains('ui-hidden')) showUI(); else hideUI(); }
   });
+}
+
+/* ---------------- capture: 📸 photo & 🔴 video recording ---------------- */
+// capCanvas = exactly what the viewer sees, without the UI:
+//   background (stage gradient or camera frame with object-fit:cover + front mirror) → ink layer → fx canvas
+function syncCapSize(){
+  const pw = Math.max(2, cv.width & ~1);     // even pixel size (video encoders prefer even dimensions)
+  const ph = Math.max(2, cv.height & ~1);
+  if(capCanvas.width !== pw) capCanvas.width = pw;
+  if(capCanvas.height !== ph) capCanvas.height = ph;
+  return { pw, ph };
+}
+function drawComposite(){
+  const { pw, ph } = syncCapSize();
+  const g = capCtx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 1;
+  if(S.bg === 'stage'){
+    const cx = pw * 0.5, cy = ph * 0.42, rr = Math.hypot(pw, ph) * 0.62;
+    const grd = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
+    grd.addColorStop(0, '#17142c'); grd.addColorStop(0.52, '#0a0916'); grd.addColorStop(1, '#030308');
+    g.fillStyle = grd; g.fillRect(0, 0, pw, ph);
+  } else {
+    g.fillStyle = '#000'; g.fillRect(0, 0, pw, ph);
+    if(videoReady && video.readyState >= 2 && video.videoWidth > 0){
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const sc = Math.max(pw / vw, ph / vh);
+      const dw = vw * sc, dh = vh * sc;
+      const dx = (pw - dw) / 2, dy = (ph - dh) / 2;
+      if(S.facing === 'environment'){
+        g.drawImage(video, dx, dy, dw, dh);        // rear: unmirrored, same as the CSS preview
+      } else {
+        g.save();
+        g.translate(dx + dw, dy); g.scale(-1, 1);  // front: mirror inside the cover box (same as CSS scaleX(-1))
+        g.drawImage(video, 0, 0, dw, dh);
+        g.restore();
+      }
+    }
+  }
+  if(S.mode === 'draw' && ink){
+    const a = inkFading ? Math.max(0, inkFade) : 1;
+    if(a > 0){ g.globalAlpha = a; g.drawImage(ink, 0, 0, pw, ph); g.globalAlpha = 1; }
+  }
+  g.drawImage(cv, 0, 0, pw, ph);
+}
+
+function fileStamp(d){
+  d = d || new Date();
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+}
+function isIOS(){
+  return /iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+// Save a Blob: normal download first; iOS Safari can't drop files into Downloads, so use the share sheet
+// ("사진에 저장") there when available; very old browsers fall back to opening the blob in a new tab.
+async function saveFile(blob, filename){
+  if(isIOS()){
+    try {
+      if(typeof File !== 'undefined' && navigator.canShare && navigator.share){
+        const f = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+        if(navigator.canShare({ files: [f] })){
+          await navigator.share({ files: [f], title: '손끝 마법' });
+          return 'share';
+        }
+      }
+    } catch(e){
+      if(e && e.name === 'AbortError') return 'cancelled';
+      // share failed → fall through to download / new tab
+    }
+  }
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    if(typeof a.download !== 'undefined'){
+      a.href = url; a.download = filename; a.rel = 'noopener'; a.style.display = 'none';
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { try { a.remove(); } catch(_){} try { URL.revokeObjectURL(url); } catch(_){} }, 5000);
+      return 'download';
+    }
+    const w = window.open(url, '_blank');
+    if(!w){ setTimeout(() => { try { URL.revokeObjectURL(url); } catch(_){} }, 12000); return 'failed'; }
+    return 'open';
+  } catch(e){ return 'failed'; }
+}
+
+let photoBusy = false;
+let lastPhoto = null;
+function shutterFlash(){
+  if(!flashEl) return;
+  flashEl.classList.remove('go'); void flashEl.offsetWidth;
+  flashEl.classList.add('go');
+  setTimeout(() => flashEl.classList.remove('go'), 70);
+}
+
+async function takePhoto(){
+  if(photoBusy) return 'busy';
+  photoBusy = true;
+  try {
+    drawComposite();
+    const w = capCanvas.width, h = capCanvas.height;
+    // snapshot pixels synchronously so a running recording loop can't change the frame while PNG encoding
+    const snap = document.createElement('canvas');
+    snap.width = w; snap.height = h;
+    snap.getContext('2d').drawImage(capCanvas, 0, 0);
+    shutterFlash();
+    const blob = await new Promise(res => { try { snap.toBlob(b => res(b), 'image/png'); } catch(_){ res(null); } });
+    snap.width = snap.height = 1;
+    if(!blob){ showToast('사진을 저장하지 못했어요', 2200); return 'failed'; }
+    const name = 'hand_magic_' + fileStamp(new Date()) + '.png';
+    const how = await saveFile(blob, name);
+    lastPhoto = { name, size: blob.size, w, h, how };
+    if(how === 'download') showToast('📸 사진 저장됐어요', 1800);
+    else if(how === 'share') showToast('📸 공유 시트에서 저장을 골라 주세요', 2600);
+    else if(how === 'open') showToast('📸 새 탭에서 사진을 길게 눌러 저장하세요', 2600);
+    else if(how === 'cancelled') { /* user closed the share sheet */ }
+    else showToast('사진을 저장하지 못했어요', 2200);
+    return how;
+  } finally { photoBusy = false; }
+}
+
+const REC_MIMES = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8', 'video/webm'];
+function pickRecMime(){
+  try {
+    for(const t of REC_MIMES){ if(MediaRecorder.isTypeSupported(t)) return t; }
+  } catch(_){}
+  return '';
+}
+function recExtFor(mime){
+  const m = String(mime || '').toLowerCase();
+  if(m.indexOf('mp4') >= 0) return 'mp4';
+  if(m.indexOf('webm') >= 0) return 'webm';
+  if(m.indexOf('matroska') >= 0) return 'mkv';
+  if(m.indexOf('ogg') >= 0) return 'ogv';
+  return 'webm';
+}
+const rec = { active:false, starting:false, finalizing:false, recorder:null, stream:null, chunks:[], mime:'', startedAt:0, stamp:'', timer:0 };
+let lastRec = null;
+
+function updateRecUI(){
+  if(rec.active){
+    const el = Math.max(0, Math.floor((performance.now() - rec.startedAt) / 1000));
+    const t = String(Math.floor(el / 60)).padStart(2, '0') + ':' + String(el % 60).padStart(2, '0');
+    if(!recBtn.classList.contains('rec')){
+      recBtn.classList.add('rec');
+      recBtn.setAttribute('aria-label', '녹화 중지하고 저장');
+      recBtn.innerHTML = '⏹<span class="recDot"></span><span id="recTime">' + t + '</span>';
+    } else {
+      const rt = document.getElementById('recTime'); if(rt) rt.textContent = t;
+    }
+    if(recFloatTime) recFloatTime.textContent = t;
+  } else {
+    if(recBtn.classList.contains('rec')){
+      recBtn.classList.remove('rec');
+      recBtn.setAttribute('aria-label', '영상 녹화');
+      recBtn.textContent = '🔴 녹화';
+    }
+    if(recFloatTime) recFloatTime.textContent = '00:00';
+  }
+}
+
+async function startRecording(){
+  if(rec.active || rec.starting) return 'busy';
+  if(typeof MediaRecorder === 'undefined' || !capCanvas.captureStream){
+    showToast('이 브라우저에서는 영상 녹화를 지원하지 않아요', 2600);
+    return 'unsupported';
+  }
+  rec.starting = true;
+  let stream = null;
+  try {
+    syncCapSize();
+    drawComposite();
+    try { stream = capCanvas.captureStream(30); }
+    catch(e1){ stream = capCanvas.captureStream(); }
+    const picked = pickRecMime();
+    let recorder = null;
+    const wanted = picked ? [picked] : [];
+    for(const t of wanted){
+      try { recorder = new MediaRecorder(stream, { mimeType: t, videoBitsPerSecond: 5000000 }); break; }
+      catch(e){ recorder = null; }
+    }
+    if(!recorder){
+      try { recorder = new MediaRecorder(stream); } catch(e){ recorder = null; }
+    }
+    if(!recorder){
+      stopTracksOf(stream);
+      rec.starting = false;
+      showToast('이 브라우저에서는 영상 녹화를 지원하지 않아요', 2600);
+      return 'unsupported';
+    }
+    rec.recorder = recorder;
+    rec.stream = stream;
+    rec.chunks = [];
+    rec.mime = recorder.mimeType || picked || 'video/webm';
+    rec.startedAt = performance.now();
+    rec.stamp = fileStamp(new Date());
+    rec.finalized = false;
+    rec.active = true;
+    rec.starting = false;
+    recorder.ondataavailable = e => { if(e.data && e.data.size) rec.chunks.push(e.data); };
+    recorder.onerror = () => { try { stopRecording(); } catch(_){} };
+    recorder.onstop = finalizeRecording;
+    try { recorder.start(1000); }      // timeslice: chunks arrive while recording (safer on phones)
+    catch(e1){ recorder.start(); }     // some browsers reject timeslice
+    document.body.classList.add('recording');
+    updateRecUI();
+    rec.timer = setInterval(updateRecUI, 250);
+    drawComposite();
+    showToast('🔴 녹화 시작 — 버튼을 다시 누르면 저장돼요', 1800);
+    return 'started';
+  } catch(err){
+    stopTracksOf(stream);
+    rec.recorder = null; rec.stream = null;
+    rec.starting = false; rec.active = false;
+    document.body.classList.remove('recording');
+    updateRecUI();
+    showToast('녹화를 시작하지 못했어요', 2200);
+    return 'failed';
+  }
+}
+
+function stopRecording(){
+  if(!rec.active) return 'idle';
+  rec.active = false;
+  clearInterval(rec.timer); rec.timer = 0;
+  document.body.classList.remove('recording');
+  updateRecUI();
+  const r = rec.recorder;
+  try {
+    if(r && r.state !== 'inactive') r.stop();
+    else finalizeRecording();
+  } catch(e){ try { finalizeRecording(); } catch(_){} }
+  return 'stopping';
+}
+
+async function finalizeRecording(){
+  if(rec.finalized) return;
+  rec.finalized = true;
+  const recMime = (rec.recorder && rec.recorder.mimeType) || rec.mime || 'video/webm';
+  const chunks = rec.chunks.slice();
+  const stamp = rec.stamp || fileStamp(new Date());
+  stopTracksOf(rec.stream);
+  rec.recorder = null; rec.stream = null; rec.chunks = []; rec.active = false; rec.starting = false;
+  clearInterval(rec.timer); rec.timer = 0;
+  document.body.classList.remove('recording');
+  updateRecUI();
+  if(!chunks.length){ showToast('녹화된 내용이 없어 저장하지 못했어요', 2400); return; }
+  const baseType = String(recMime).split(';')[0] || 'video/webm';
+  const blob = new Blob(chunks, { type: baseType });
+  if(!blob.size){ showToast('녹화된 내용이 없어 저장하지 못했어요', 2400); return; }
+  const name = 'hand_magic_' + stamp + '.' + recExtFor(recMime);
+  const how = await saveFile(blob, name);
+  lastRec = { name, size: blob.size, mime: recMime, how };
+  if(how === 'download') showToast('🎬 영상 저장됐어요 (' + name + ')', 2400);
+  else if(how === 'share') showToast('🎬 공유 시트에서 저장을 골라 주세요', 2600);
+  else if(how === 'open') showToast('🎬 새 탭에서 영상을 길게 눌러 저장하세요', 2600);
+  else if(how !== 'cancelled') showToast('영상을 저장하지 못했어요', 2200);
+}
+
+function toggleRecording(){
+  if(rec.active) return stopRecording();
+  return startRecording();
 }
 
 /* ---------------- update + render ---------------- */
@@ -1555,6 +1973,7 @@ function loop(now){
 
   updateFX(dt);
   render();
+  if(rec.active) drawComposite();   // composite only while recording (photo draws it on demand)
 }
 
 /* ---------------- debug hooks ---------------- */
@@ -1572,10 +1991,15 @@ window.__ms = {
   get mode(){ return S.mode; },
   get theme(){ return S.theme; },
   get bg(){ return S.bg; },
+  get facing(){ return S.facing; },
   setMode, setTheme, setBg, hideUI, showUI,
   burstAt, spawnCard, clearInk,
-  injectHands,
+  injectHands, mapPt, toggleFacing, takePhoto, startRecording, stopRecording, drawComposite,
   state: S,
+  viewInfo(){ return Object.assign({}, view); },
+  tracksInfo(){ return Array.from(tracks.values()).map(tr => ({ x: tr.palm.x, y: tr.palm.y, has: tr.has, label: tr.label })); },
+  photoInfo(){ return lastPhoto; },
+  recInfo(){ return { active: rec.active, mime: rec.mime, last: lastRec }; },
   counts(){
     return {
       particles: parts.length, rings: rings.length, flashes: flashes.length,
@@ -1605,6 +2029,7 @@ function boot(){
   buildSprites();
   resize();
   resetDeck();
+  applyFacing();
   bindUI();
   bindPointer();
   window.addEventListener('resize', onResize);
@@ -1617,6 +2042,7 @@ function boot(){
   });
   // release camera + model when the page is closed / navigated away
   window.addEventListener('pagehide', () => {
+    try { if(rec.active) stopRecording(); } catch(_){}
     try { stopStream(); } catch(_){}
     closeLandmarker();
     videoReady = false;
