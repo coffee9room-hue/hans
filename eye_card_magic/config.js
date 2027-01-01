@@ -101,7 +101,30 @@ window.EYE_CARD_CONFIG = {
     qrZonePx: 76,              // 우상단 76px 안 2연속 탭 = QR 오버레이
     suits: { up: 's', right: 'h', down: 'd', left: 'c' },   // ↑♠ →♥ ↓♦ ←♣
     vibrate: true,             // Android: navigator.vibrate 사용
-    audioClick: false          // iOS(진동 미지원)용 아주 짧은 클릭음 — 공연 중 들릴 수 있어 기본 꺼둠
+    audioClick: false,         // iOS(진동 미지원)용 아주 짧은 클릭음 — 공연 중 들릴 수 있어 기본 꺼둠
+
+    /* 가이드 3단계 (폰 좌상단 3연탭 또는 qr.html에서 선택 · localStorage에 저장)
+     *   subtle   = ① 은은한 가이드(기본): 모양 스와이프 전 깨끗, 스와이프 뒤에만 하단 45% 극저대비 점 격자+희미한 라벨
+     *   practice = ② 연습 모드: 뚜렷한 4×4 가이드 + 돋보기 미리보기 + 상태 알약
+     *   hidden   = ③ 완전 투명: 공연용, 화면에 아무것도 안 보임 */
+    guide: {
+      defaultMode: 'subtle',
+      defaultOpacity: 0.18,     // 은은한 가이드 기본 농도 (?op=0.18)
+      opacities: { weak: 0.10, mid: 0.18, strong: 0.30 },   // qr.html 약 / 중 / 강
+      minOpacity: 0.05,
+      maxOpacity: 0.45
+    },
+
+    /* 진동 패턴(ms) — Android Chrome 즉시 체감. 배열 = [진동, 쉼, 진동, …] */
+    patterns: {
+      suit:    [35],                     // 모양 스와이프 성공
+      rank:    [22],                     // 숫자(A~K) 탭
+      cancel:  [20, 40, 20],             // 취소 탭
+      confirm: [50, 35, 50],             // 확정 탭(전송 시작)
+      sent:    [90],                     // 서버 전송 완료(성공)
+      fail:    [30, 50, 30, 50, 30],     // 서버 전송 실패
+      mode:    [18]                      // 가이드 모드 전환(3연탭)
+    }
   },
 
   defaultRoom: 'DEMO01'        // 주소에 room 이 없을 때 쓰는 체험용 방 코드
