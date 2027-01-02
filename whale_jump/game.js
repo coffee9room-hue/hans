@@ -632,7 +632,7 @@ function collectPickup(p, idx) {
     S.combo++; S.comboT = S.comboTimer; if (S.combo > S.bestCombo) S.bestCombo = S.combo;
     addScore(10);
     floatText('+10', p.x, p.y - 26, '#ffffff', 30);
-    floatText('냠!', P.x + 104, P.y - 58, '#fff3b0', 30);
+    floatText('냠!', P.x + 118, P.y - 76, '#fff3b0', 30);
     Sound.play('fish');
     fxStar(p.x, p.y, rand(-60, 60), rand(-90, -20), 9, '#bfeaff', 0.55);
     fxRing(p.x, p.y, 8, 46, '#ffffff', 0.35, false);
@@ -643,7 +643,7 @@ function collectPickup(p, idx) {
     addScore(50);
     floatText('+50', p.x, p.y - 30, '#ffe066', 40);
     floatText('콤보 UP!', p.x, p.y - 76, '#ffd23e', 24);
-    floatText('꿀맛!', P.x + 108, P.y - 66, '#ffe066', 36);
+    floatText('꿀맛!', P.x + 124, P.y - 94, '#ffe066', 36);
     Sound.play('gold');
     for (var k = 0; k < 8; k++) fxStar(p.x, p.y, rand(-160, 160), rand(-180, 40), 10, k % 2 ? '#ffe066' : '#fff7c2', 0.7);
     fxRing(p.x, p.y, 10, 80, '#ffe066', 0.45, false);
