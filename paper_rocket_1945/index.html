@@ -64,7 +64,7 @@
   document.getElementById("bestLine").textContent = best > 0 ? `🏆 최고 점수: ${best.toLocaleString()}` : "한 손 드래그 · 자동 발사 · 💣 폭탄으로 적탄 제거!";
 
   // Preload both skins + extra enemies/bosses (paper & cartoon!)
-  const NAMES = ["pilot","rocket","boss","crab","puffer","pacman"];
+  const NAMES = ["pilot","rocket","boss","boss_ult","crab","puffer","pacman"];
   const EXTRA = ["muscle_chicken","rabbit_mecha","titan","toilet"];
   const imgs = { paper:{}, cartoon:{} };
   for (const sk of ["paper","cartoon"]) {
@@ -75,7 +75,12 @@
       const im = new Image(); im.src = `assets/extra/${n}_${sk}.png`; imgs[sk][n] = im;
     }
   }
+  const bossUltShared = {
+    rabbit_mecha: Object.assign(new Image(), { src: "assets/extra/rabbit_mecha_ult.png" }),
+    muscle_chicken: Object.assign(new Image(), { src: "assets/extra/muscle_chicken_ult.png" })
+  };
   const spr = n => imgs[skin][n];
+  const sprBossUlt = key => key === "boss" ? imgs[skin]["boss_ult"] : (bossUltShared[key] || imgs[skin][key]);
 
   // Real Suno 8-bit arcade BGM (Cluck Hero Arcade v2)
   const bgm = new Audio("assets/bgm.mp3");
@@ -131,6 +136,7 @@
   let score = 0, stage = 1, hp = 3, maxHp = 3, bombs = 3, weaponType = "normal";
   let invuln = 0, fireCd = 0, waveTimer = 0, spawned = 0, bossActive = false, boss = null;
   let scrollY = 0, shake = 0, bombFlash = 0;
+  let chargeT = 0, chargeReady = false; // hold-to-charge giant homing super missile!
   let player = { x: W/2, y: H - 190, tx: W/2, ty: H - 190 };
   let bullets = [], eBullets = [], enemies = [], items = [], particles = [], texts = [];
   let clouds = [], keys = {};
@@ -146,6 +152,7 @@
     document.getElementById("btnBomb").style.display = "none";
     score = 0; stage = 1; hp = 3; bombs = 3; weaponType = "normal";
     invuln = 0; fireCd = 0; waveTimer = 0.6; spawned = 0; bossActive = false; boss = null;
+    chargeT = 0; chargeReady = false;
     bullets = []; eBullets = []; enemies = []; items = []; particles = []; texts = [];
     player = { x: W/2, y: H - 230, tx: W/2, ty: H - 230 };
     mode = "cutscene"; csT = 0; csCount = 0;
@@ -195,14 +202,33 @@
     player.tx = Math.max(58, Math.min(W - 58, shipStartX + dx));
     player.ty = Math.max(140, Math.min(H - 120, shipStartY + dy));
   });
-  window.addEventListener("pointerup", () => { dragging = false; });
-  window.addEventListener("pointercancel", () => { dragging = false; });
+  function fireSuperMissile() {
+    bullets.push({
+      x: player.x, y: player.y - 78, vx: 0, vy: -520,
+      kind: "super_missile", dmg: 18, life: 3.2
+    });
+    chargeT = 0; chargeReady = false; shake = 10;
+    burst(player.x, player.y - 60, "#ffe066", 14);
+    texts = texts.filter(tx => !tx.t.includes("MAX!"));
+    texts.push({ x: player.x, y: player.y - 95, t: "🚀 슈퍼 유도탄!", c: "#ffe066", life: 1.0, sz: 32 });
+    tone(420, 0.25, "sawtooth", 0.08, 380);
+  }
+  window.addEventListener("pointerup", () => {
+    if (dragging && mode === "play" && chargeReady) fireSuperMissile();
+    dragging = false; chargeT = 0; chargeReady = false;
+  });
+  window.addEventListener("pointercancel", () => { dragging = false; chargeT = 0; chargeReady = false; });
   window.addEventListener("keydown", e => {
     keys[e.code] = true;
     if (e.code === "Space" && mode === "play") triggerBomb();
     if ((e.code === "Space" || e.code === "Enter") && mode === "cutscene") finishCutscene();
   });
-  window.addEventListener("keyup", e => { keys[e.code] = false; });
+  window.addEventListener("keyup", e => {
+    keys[e.code] = false;
+    if ((e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "KeyC") && mode === "play" && chargeReady) {
+      fireSuperMissile();
+    }
+  });
 
   function finishCutscene() {
     mode = "play";
@@ -216,7 +242,7 @@
     const st = STAGES[stage - 1] || STAGES[0];
     if (spawned >= st.quota) {
       bossActive = true;
-      boss = { key: st.bossKey, name: st.bossName, x: W/2, y: -160, ty: 240, hp: st.bossHp, maxHp: st.bossHp, t: 0, fireCd: 0.9, hit: 0 };
+      boss = { key: st.bossKey, name: st.bossName, x: W/2, y: -160, ty: 240, hp: st.bossHp, maxHp: st.bossHp, t: 0, fireCd: 0.9, hit: 0, ultCd: 3.4, ultTimer: 0, ultShotCd: 0 };
       texts.push({ x: W/2, y: 420, t: `⚠️ ${st.bossName} 등장!`, c: "#ff4d6d", life: 1.7, sz: 44 });
       tone(220, 0.4, "sawtooth", 0.08, -60);
       syncBgm();
@@ -292,6 +318,19 @@
     player.y += (player.ty - player.y) * Math.min(1, dt * 16);
     if (invuln > 0) invuln -= dt;
 
+    // Charge giant homing super missile while holding/dragging screen or Shift/C!
+    const chargingInput = dragging || keys.ShiftLeft || keys.ShiftRight || keys.KeyC;
+    if (chargingInput) {
+      chargeT = Math.min(1.0, chargeT + dt);
+      if (chargeT >= 1.0 && !chargeReady) {
+        chargeReady = true;
+        tone(880, 0.14, "triangle", 0.08, 320);
+        texts.push({ x: player.x, y: player.y - 82, t: "⚡ MAX! 손 떼면 발사!", c: "#ffe066", life: 0.9, sz: 28 });
+      }
+    } else if (chargeT > 0 && !chargeReady) {
+      chargeT = Math.max(0, chargeT - dt * 2.5);
+    }
+
     // Subtle live exhaust smoke puffs behind rocket!
     if (Math.random() < 0.65 && particles.length < 90) {
       particles.push({
@@ -326,9 +365,33 @@
     waveTimer -= dt;
     if (waveTimer <= 0) spawnWave();
 
-    // Bullets
-    for (const b of bullets) { b.x += b.vx*dt; b.y += b.vy*dt; }
-    bullets = bullets.filter(b => b.y > -40);
+    // Bullets (including homing giant super missile!)
+    for (const b of bullets) {
+      if (b.kind === "super_missile") {
+        b.life -= dt;
+        // Steer smoothly toward nearest target (boss preferred, else closest enemy)
+        let tgt = boss || null;
+        if (!tgt && enemies.length > 0) {
+          let bestD = Infinity;
+          for (const e of enemies) {
+            const d = Math.hypot(e.x - b.x, e.y - b.y);
+            if (d < bestD) { bestD = d; tgt = e; }
+          }
+        }
+        if (tgt) {
+          const dx = tgt.x - b.x, dy = tgt.y - b.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const speed = 780;
+          b.vx += ((dx / dist) * speed - b.vx) * Math.min(1, dt * 8.5);
+          b.vy += ((dy / dist) * speed - b.vy) * Math.min(1, dt * 8.5);
+        }
+        if (Math.random() < 0.7 && particles.length < 110) {
+          particles.push({ x: b.x, y: b.y + 18, vx: (Math.random()-0.5)*30, vy: 120, life: 0.25, max: 0.25, c: "#ffae00", sz: 8 });
+        }
+      }
+      b.x += b.vx*dt; b.y += b.vy*dt;
+    }
+    bullets = bullets.filter(b => b.y > -80 && b.y < H + 80 && b.x > -80 && b.x < W + 80 && (b.life === undefined || b.life > 0));
 
     // Enemies
     for (const e of enemies) {
@@ -371,8 +434,45 @@
       if (boss.y < boss.ty) boss.y += 140 * dt;
       else boss.x = W/2 + Math.sin(boss.t * 1.1) * 165;
       if (boss.hit > 0) boss.hit -= dt;
+
+      // Boss Signature Ultimate Attack with POSE SWAP!
+      if (boss.y >= boss.ty - 10) {
+        if (boss.ultTimer > 0) {
+          boss.ultTimer -= dt;
+          boss.ultShotCd -= dt;
+          if (boss.ultShotCd <= 0) {
+            if (stage === 1) {
+              // Pink Horned Monster: roaring DOWNWARD FIRE BREATH stream!
+              boss.ultShotCd = 0.09;
+              const spread = (Math.random() - 0.5) * 140;
+              eBullets.push({ x: boss.x - 18, y: boss.y + 40, vx: spread - 25, vy: 430, kind: "fire" });
+            } else if (stage === 2) {
+              // Rabbit Mecha: homing red missiles from arm cannon!
+              boss.ultShotCd = 0.36;
+              eBullets.push({ x: boss.x - 80, y: boss.y + 40, vx: -120, vy: 220, kind: "homing", life: 2.8 });
+              eBullets.push({ x: boss.x + 80, y: boss.y + 40, vx: 120, vy: 220, kind: "homing", life: 2.8 });
+            } else {
+              // Final Armored Muscle Chicken: MEGA CHICKEN CANNON plasma beam!
+              boss.ultShotCd = 0.07;
+              eBullets.push({ x: boss.x, y: boss.y + 88, vx: Math.sin(boss.t * 5.2) * 165, vy: 510, kind: "mega" });
+            }
+          }
+        } else {
+          boss.ultCd -= dt;
+          if (boss.ultCd <= 0) {
+            boss.ultTimer = stage === 2 ? 1.55 : 1.75;
+            boss.ultShotCd = 0.15;
+            boss.ultCd = boss.hp < boss.maxHp * 0.5 ? 3.9 : 5.2;
+            const call = stage === 1 ? "🔥 화염 브레스!!" : stage === 2 ? "🚀 유도 미사일 발사!!" : "⚡ 닭 대포 메가 빔!!";
+            texts.push({ x: W/2, y: boss.y + 150, t: call, c: "#ff4d6d", life: 1.3, sz: 38 });
+            shake = 10;
+            tone(stage === 1 ? 150 : 280, 0.35, "sawtooth", 0.09, -60);
+          }
+        }
+      }
+
       boss.fireCd -= dt;
-      if (boss.fireCd <= 0 && boss.y >= boss.ty - 10) {
+      if (boss.ultTimer <= 0 && boss.fireCd <= 0 && boss.y >= boss.ty - 10) {
         boss.fireCd = boss.hp < boss.maxHp * 0.5 ? 0.78 : 1.15;
         const n = 5 + stage * 2;
         for (let i = 0; i < n; i++) {
@@ -411,10 +511,19 @@
       }
     }
 
-    // Enemy bullets & items
+    // Enemy bullets (including homing boss missiles!) & items
     for (const eb of eBullets) {
+      if (eb.kind === "homing") {
+        eb.life -= dt;
+        const dx = player.x - eb.x, dy = player.y - eb.y;
+        const d = Math.hypot(dx, dy) || 1;
+        eb.vx += ((dx/d)*280 - eb.vx) * Math.min(1, dt * 2.4);
+        eb.vy += ((dy/d)*280 - eb.vy) * Math.min(1, dt * 2.4);
+        if (eb.life <= 0) eb.dead = true;
+      }
       eb.x += eb.vx*dt; eb.y += eb.vy*dt;
-      if (Math.hypot(eb.x - player.x, eb.y - player.y) < 26) { eb.dead = true; damagePlayer(); }
+      const hitR = eb.kind === "mega" ? 34 : eb.kind === "fire" ? 30 : 26;
+      if (Math.hypot(eb.x - player.x, eb.y - player.y) < hitR) { eb.dead = true; damagePlayer(); }
     }
     eBullets = eBullets.filter(eb => !eb.dead && eb.y < H+40 && eb.y > -40 && eb.x > -40 && eb.x < W+40);
 
@@ -571,10 +680,17 @@
       ctx.restore();
     }
 
-    // Boss (fast GPU-safe hit flash — no ctx.filter!)
+    // Boss (swaps to dedicated ULTIMATE ATTACK pose when firing weapon!)
     if (boss) {
-      const im = spr(boss.key || "boss");
+      const im = boss.ultTimer > 0 ? sprBossUlt(boss.key || "boss") : spr(boss.key || "boss");
       ctx.save(); ctx.translate(boss.x, boss.y);
+      if (boss.ultTimer > 0) {
+        const pulse = 1.0 + Math.sin(performance.now() * 0.03) * 0.05;
+        ctx.scale(pulse, pulse);
+        // Boss weapon aura glow!
+        ctx.fillStyle = stage === 1 ? "rgba(255,100,0,0.28)" : stage === 2 ? "rgba(255,40,80,0.28)" : "rgba(0,220,255,0.28)";
+        ctx.beginPath(); ctx.arc(0, 0, 175, 0, Math.PI*2); ctx.fill();
+      }
       if (boss.hit > 0) ctx.globalAlpha = 0.6;
       if (im.complete && im.naturalWidth > 0) ctx.drawImage(im, -155, -145, 310, 290);
       ctx.restore();
@@ -596,6 +712,15 @@
     if (mode === "play" || mode === "end") {
       ctx.save();
       if (invuln > 0 && Math.floor(performance.now()/60)%2 === 0) ctx.globalAlpha = 0.45;
+      // Golden charge ring around rocket when charging giant homing super missile!
+      if (chargeT > 0.15) {
+        const ang = Math.PI * 2 * chargeT;
+        ctx.save();
+        ctx.strokeStyle = chargeReady ? "#ffe066" : "rgba(255,224,102,0.75)";
+        ctx.lineWidth = chargeReady ? 9 : 6;
+        ctx.beginPath(); ctx.arc(player.x, player.y, 74 + (chargeReady ? Math.sin(performance.now()*0.02)*6 : 0), -Math.PI/2, -Math.PI/2 + ang); ctx.stroke();
+        ctx.restore();
+      }
       // Flickering jet flames beneath main engine & side boosters!
       const flick = 0.85 + Math.sin(performance.now() * 0.05) * 0.25 + Math.random() * 0.15;
       const boost = (player.ty < player.y - 6) ? 1.25 : 1.0;
@@ -635,7 +760,18 @@
     }
     for (const b of bullets) {
       ctx.save();
-      if (b.kind === "laser") {
+      if (b.kind === "super_missile") {
+        // GIANT HOMING SUPER MISSILE!
+        const ang = Math.atan2(b.vy, b.vx) + Math.PI/2;
+        ctx.translate(b.x, b.y); ctx.rotate(ang);
+        ctx.fillStyle = "#ff5a00";
+        ctx.beginPath(); ctx.ellipse(0, 38, 16, 30, 0, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#ffe033"; ctx.strokeStyle = "#1b2838"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(0, -40); ctx.lineTo(22, 10); ctx.lineTo(22, 32); ctx.lineTo(-22, 32); ctx.lineTo(-22, 10); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#ff2e63";
+        ctx.beginPath(); ctx.moveTo(0, -40); ctx.lineTo(13, -12); ctx.lineTo(-13, -12); ctx.closePath(); ctx.fill();
+      } else if (b.kind === "laser") {
         // Thick piercing laser beam!
         ctx.fillStyle = "#1b2838"; ctx.fillRect(b.x - 13, b.y - 44, 26, 88);
         ctx.fillStyle = "#00e5ff"; ctx.fillRect(b.x - 9, b.y - 42, 18, 84);
@@ -658,10 +794,23 @@
       ctx.restore();
     }
 
-    // Enemy bullets — HIGH CONTRAST crimson outline!
+    // Enemy bullets — distinct visuals for fire breath / homing missile / mega beam!
     for (const eb of eBullets) {
       ctx.save();
-      if (skin === "paper") {
+      if (eb.kind === "fire") {
+        ctx.fillStyle = "#ff4500"; ctx.strokeStyle = "#7c2d12"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(eb.x, eb.y, 20, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#fde047"; ctx.beginPath(); ctx.arc(eb.x, eb.y - 3, 10, 0, Math.PI*2); ctx.fill();
+      } else if (eb.kind === "homing") {
+        const ang = Math.atan2(eb.vy, eb.vx) + Math.PI/2;
+        ctx.translate(eb.x, eb.y); ctx.rotate(ang);
+        ctx.fillStyle = "#ef4444"; ctx.strokeStyle = "#1b2838"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(10, 14); ctx.lineTo(-10, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (eb.kind === "mega") {
+        ctx.fillStyle = "#00e5ff"; ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.ellipse(eb.x, eb.y, 22, 34, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(eb.x, eb.y, 10, 20, 0, 0, Math.PI*2); ctx.fill();
+      } else if (skin === "paper") {
         ctx.fillStyle = "#ff2e63"; ctx.strokeStyle = "#1b2838"; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.arc(eb.x, eb.y, 14, 0, Math.PI*2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(eb.x - 4, eb.y - 4, 4, 0, Math.PI*2); ctx.fill();
