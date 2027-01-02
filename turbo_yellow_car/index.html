@@ -765,7 +765,7 @@ function spawnObstacle(kind, side, extra) {
   const spd = S.act === 1 ? 0.88 : 1;      // 1막은 살짝 느긋하게
   if (kind === 'rock') o = { kind: kind, side: side, x: sx, y: GROUND - 33, r: 31, hp: 2, vx: sgn * spd * (fromRight ? 300 : 335), rot: 0, t: 0, hitT: 0 };
   else if (kind === 'drum') o = { kind: kind, side: side, x: sx, y: GROUND - 35, r: 32, hp: 3, vx: sgn * spd * (fromRight ? 315 : 350), rot: 0, t: 0, hitT: 0 };
-  else o = { kind: kind, side: side, x: sx, y: GROUND - 74, baseY: GROUND - (fromRight ? 74 : 80), r: 25, hp: 1, vx: sgn * spd * (fromRight ? 250 : 295), rot: 0, t: rand(0, 6), hitT: 0 };
+  else o = { kind: kind, side: side, x: sx, y: GROUND - 190, baseY: GROUND - (fromRight ? 185 : rand(205, 245)), r: 28, hp: 1, vx: sgn * spd * (fromRight ? 245 : 275), rot: 0, t: rand(0, 6), hitT: 0 };
   if (kind === 'drone') o.y = o.baseY;
   obstacles.push(o);
   return o;
@@ -998,8 +998,9 @@ function updateWarnings(dt) {
   }
 }
 function scheduleRear(kind) {
-  const k = kind || pick(S.act === 1 ? ['rock', 'drum'] : ['drone', 'drone', 'rock', 'drum']);
-  S.warnings.push({ t: WARN_T, y: k === 'drone' ? GROUND - 90 : GROUND - 70, kind: k, max: WARN_T });
+  // 왼손 조작 영역에 가려지지 않도록 뒤쪽에서는 공중 드론만 출현 (바닥 드럼통·바위 제거)
+  const k = 'drone';
+  S.warnings.push({ t: WARN_T, y: GROUND - 225, kind: k, max: WARN_T });
   ev('warn:' + k);
   tone(820, 0.08, 'square', 0.05, 160); tone(820, 0.08, 'square', 0.04, 160);
 }
