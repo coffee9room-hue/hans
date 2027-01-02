@@ -390,6 +390,7 @@
               texts.push({ x: W/2, y: H/2 + 8, t: "💣+1  ❤️+1 보너스!", c: "#4ade80", life: 1.8, sz: 30 });
               tone(660, 0.3, "triangle", 0.09, 320);
               syncBgm();
+              break;
             } else {
               finishGame(true);
               return;
@@ -667,11 +668,10 @@
 
   let lastT = performance.now();
   function loop(now) {
+    requestAnimationFrame(loop);
     const dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
-    update(dt);
-    render();
-    requestAnimationFrame(loop);
+    try { update(dt); render(); } catch (err) { console.error("frame err:", err); }
   }
   requestAnimationFrame(loop);
 })();
