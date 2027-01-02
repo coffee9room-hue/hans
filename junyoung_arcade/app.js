@@ -97,7 +97,22 @@
       character: '파일럿 준영, 불꽃 로켓, 빨간 꽃게, 가시 복어, 왕이빨 팩맨, 핑크 뿔 털보 괴물',
       tags: ['비행기', '슈팅', '로켓', '1945', '보스전', '준영이 탑승', '종이 오리기'],
       meta: ['6호 게임', '혼자서 놀기'],
-      addedAt: '2027-01-02', today: true, scoreKey: 'paperRocket1945.v1'
+      addedAt: '2027-01-02', today: false, scoreKey: 'paperRocket1945.v1'
+    },
+    {
+      id: 'turbo_yellow_car', no: 7, status: 'live', badge: '추격 슈팅',
+      title: '터보 옐로우 vs 로켓 레드',
+      tagline: '🔨 망치로 총 달린 터보 카 변신! 🔄 포탑 앞↔뒤로 뒤에서 오는 악당까지!',
+      description: '준영이가 그린 노란 차와 빨간 로켓 트럭의 도로 한판 승부! 1막은 장애물을 피하며 🔨 망치를 잡고, 2막은 총 달린 터보 카로 변신해 Lv.3 MAX까지 강화! 3막은 로켓 돌진·폭탄·거대 점프에 맞서는 정면 대결이에요. ✂️ 손그림 ↔ 🎨 일러스트 스킨도 실시간 전환!',
+      note: '준영이 손그림 ↔ 카툰 일러스트 실시간 전환 · 수노 BGM!',
+      url: '../turbo_yellow_car/',
+      thumb: 'assets/thumb_turbo_yellow.webp',
+      thumbAlt: '노란 터보 카와 포탄·망치, 빨간 로켓 트럭이 도로에서 맞서는 터보 옐로우 vs 로켓 레드 표지',
+      character: '노란 터보 카, 빨간 로켓 트럭, 핑크 악당, 망치, 바위, 드럼통, 미니 드론',
+      tags: ['자동차', '횡스크롤', '추격', '슈팅', '터보', '로켓', '보스전', '포탑', '스킨 전환', '준영이 손그림'],
+      meta: ['7호 게임', '혼자서 놀기'],
+      controls: 'PC: ←→/A·D 이동 · ↑/W/Space 점프 · Q·F·Tab 포탑 앞↔뒤 · V 스킨 · M 음소거 / 폰: 드래그 이동 · ⬆️ 점프 · 🔄 포탑',
+      addedAt: '2027-01-02', today: true, scoreKey: 'turboYellowCar.v1'
     }
   ];
 

@@ -1,6 +1,6 @@
 # 🕹️ 준영이 오락실 (junyoung_arcade)
 
-준영이(초4)의 손그림 캐릭터로 만든 **가족 게임 모음 아케이드 포털 v1.1 — 1~4호 게임 전부 원터치 플레이**.
+준영이(초4)의 손그림 캐릭터로 만든 **가족 게임 모음 아케이드 포털 v1.3 — 1~7호 게임 전부 원터치 플레이**.
 `한판(hanpan.quickgames.workers.dev)`의 따뜻한 노란색 아케이드 감성을 오마주해 **100% 자체 제작**한 정적 웹앱입니다. (외부 라이브러리·CDN·폰트 없음)
 
 - **라이브:** https://coffee9room-hue.github.io/hans/junyoung_arcade/
@@ -8,6 +8,9 @@
 - **2호** [1000톤 근육 닭 케틀벨 팡팡!](../muscle_chicken_slam/) — `https://coffee9room-hue.github.io/hans/muscle_chicken_slam/` · 배지 `리듬 액션` · `muscleChickenSlam.v1`
 - **3호** [종이왕국 디펜스](../paper_defense/) — `https://coffee9room-hue.github.io/hans/paper_defense/` · 배지 `디펜스` · `paperDefense.v1.best`
 - **4호** [고래 파도 점프](../whale_jump/) — `https://coffee9room-hue.github.io/hans/whale_jump/` · 배지 `점프 러너` · `whaleJump.v1`
+- **5호** [준영이 올스타즈 배틀](../allstars_battle/) — `https://coffee9room-hue.github.io/hans/allstars_battle/` · 배지 `2인 대전`
+- **6호** [종이 로켓 1945](../paper_rocket_1945/) — `https://coffee9room-hue.github.io/hans/paper_rocket_1945/` · 배지 `비행기 슈팅` · `paperRocket1945.v1`
+- **7호** [터보 옐로우 vs 로켓 레드](../turbo_yellow_car/) — `https://coffee9room-hue.github.io/hans/turbo_yellow_car/` · 배지 `추격 슈팅` · `turboYellowCar.v1` (오늘의 게임 · ✂️ 손그림 ↔ 🎨 일러스트 전환)
 
 ## 구성 파일
 
@@ -16,13 +19,16 @@
 | `index.html` | 포털 화면 (헤더 · 오늘의 게임 · 최고점 보드 · 최근 플레이 · 모든 게임 · 모달 · 토스트) |
 | `style.css` | 노란색(`#FFD84D`~`#FFE066`) 테마, 굵은 다크 브라운 테두리(`#3A2610`), 카드·배지·모달 스타일 |
 | `app.js` | `games.json` 로드·렌더, 즐겨찾기/검색/필터, 최고점 연동, 최근 플레이, 공유, PWA 설치 안내 |
-| `games.json` | **게임 목록 데이터** — 1~4호 4개 게임 모두 `status: "live"` |
+| `games.json` | **게임 목록 데이터** — 1~7호 7개 게임 모두 `status: "live"` |
 | `manifest.webmanifest` | PWA 매니페스트 (`준영이 오락실`, standalone, `#FFD84D`) |
-| `sw.js` | 서비스 워커 — **네트워크 우선**(늘 최신), 오프라인일 때만 캐시로 표시. 캐시 `junyoung-arcade-v2` |
+| `sw.js` | 서비스 워커 — **네트워크 우선**(늘 최신), 오프라인일 때만 캐시로 표시. 캐시 `junyoung-arcade-v6` |
 | `assets/thumb_chicken.webp` · `.png` | 1호 표지 일러스트 (640×640) — `downloads/junyoung_arcade/thumb_chicken_hero.png`에서 생성 |
 | `assets/thumb_muscle_chicken.webp` · `.png` | 2호 표지 일러스트 (640×640) — `downloads/junyoung_arcade/thumb_muscle_chicken.png`(1024)에서 리사이즈·최적화 |
 | `assets/thumb_paper_defense.webp` · `.png` | 3호 표지 일러스트 (640×640) — `downloads/junyoung_arcade/thumb_paper_defense.png`(1024)에서 리사이즈·최적화 |
 | `assets/thumb_whale_jump.webp` · `.png` | 4호 표지 일러스트 (640×640) — `downloads/junyoung_arcade/thumb_whale_jump.png`(1024)에서 리사이즈·최적화 |
+| `assets/thumb_allstars_battle.webp` | 5호 표지 일러스트 — `downloads/junyoung_arcade/thumb_allstars_battle.png`에서 생성 |
+| `assets/thumb_paper_rocket_v32.webp` | 6호 표지 일러스트 — `downloads/junyoung_arcade/thumb_paper_rocket_v32.png`에서 생성 |
+| `assets/thumb_turbo_yellow.webp` | 7호 표지 일러스트 (960×540) — `downloads/junyoung_arcade/thumb_turbo_yellow.png`(960×540)에서 생성 |
 | `assets/icon-192.png` · `icon-512.png` | PWA 앱 아이콘 (1호 표지 일러스트) |
 | `assets/icon-maskable-512.png` | maskable 아이콘 (가장자리 흐린 배경 + 가운데 78% 일러스트) |
 | `assets/apple-touch-icon.png` · `favicon-32.png` | iOS 홈 화면 아이콘 · 파비콘 |
