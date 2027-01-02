@@ -197,6 +197,7 @@ var S = {
   dist: 0, distAcc: 0, playTime: 0, speed: 330, scroll: 0,
   themeCur: 0, themePrev: 0, themeMix: 1, themeDur: 2.4,
   shellT: 0, invulnT: 0,
+  lastHitKind: '',            // 마지막 피격 원인('bomb'/'shark'/'buoy'/'chomper')
   hitStop: 0, shake: 0, flash: 0, scorePop: 0,
   banner: null,
   muted: false, showHintT: 0, touch: false,
@@ -206,7 +207,8 @@ var S = {
 var P = {
   x: WHALE_X, y: WHALE_BASE_Y, vy: 0, jumps: 0, grounded: true, air: 0,
   tilt: 0, cut: false, blinkT: 2.0, blinkDur: 0, glide: false,
-  spoutT: 2.0, spoutNext: 0, squash: 0
+  spoutT: 2.0, spoutNext: 0, squash: 0,
+  mouthOpen: 0, mouthTarget: 0, chompT: 0, sootT: 0   // 입 벌림(0~1) · 냠! 닫힘 타이머 · 폭탄 그을음
 };
 
 var input = { keyJump: false, pointers: {} , pointerCount: 0 };
@@ -336,6 +338,10 @@ function floatText(text, x, y, col, size) {
   floaters.push({ text: text, x: clamp(x, 90, VW - 90), y: y, t: 0, dur: 0.95, col: col || '#ffffff', size: size || 28 });
   if (floaters.length > 24) floaters.shift();
 }
+function floatBubble(text, x, y, col, size) {
+  floaters.push({ text: text, x: clamp(x, 110, VW - 110), y: y, t: 0, dur: 1.1, col: col || '#e0453e', size: size || 32, bubble: true });
+  if (floaters.length > 24) floaters.shift();
+}
 
 function updateParticles(dt) {
   for (var i = particles.length - 1; i >= 0; i--) {
@@ -369,6 +375,7 @@ function resetWhale() {
   P.x = WHALE_X; P.y = WHALE_BASE_Y; P.vy = 0; P.jumps = 0; P.grounded = true; P.air = 0;
   P.tilt = 0; P.cut = false; P.blinkT = 2.0; P.blinkDur = 0; P.glide = false;
   P.spoutT = 1.6; P.spoutNext = 0; P.squash = 0;
+  P.mouthOpen = 0; P.mouthTarget = 0; P.chompT = 0; P.sootT = 0;
 }
 
 function startGame() {
@@ -378,7 +385,7 @@ function startGame() {
   S.fishCount = 0; S.goldCount = 0; S.shellCount = 0; S.smashCount = 0;
   S.dist = 0; S.distAcc = 0; S.playTime = 0; S.speed = 330; S.scroll = 0;
   S.themeCur = 0; S.themePrev = 0; S.themeMix = 1; S.themeDur = 2.4;
-  S.shellT = 0; S.invulnT = 0; S.hitStop = 0; S.shake = 0; S.flash = 0; S.scorePop = 0;
+  S.shellT = 0; S.invulnT = 0; S.lastHitKind = ''; S.hitStop = 0; S.shake = 0; S.flash = 0; S.scorePop = 0;
   S.banner = null; S.showHintT = 6.0; S.gameOverT = 0; S.newBest = false;
   pickups.length = 0; hazards.length = 0; particles.length = 0; floaters.length = 0;
   resetWhale();
@@ -616,11 +623,16 @@ function updateDirector(dt) {
 // ---------------------------------------------------------------- 획득
 function collectPickup(p, idx) {
   pickups.splice(idx, 1);
+  // 냠! — 먹는 순간 입을 빠르게 닫고 한 입 냠 문구 팝업
+  P.chompT = 0.16;
+  if (P.mouthOpen < 0.75) P.mouthOpen = 0.75;
+  fxRing(P.x + 80, P.y + 8, 6, 34, '#ffe0ea', 0.26, false);
   if (p.kind === 'fish') {
     S.fishCount++;
     S.combo++; S.comboT = S.comboTimer; if (S.combo > S.bestCombo) S.bestCombo = S.combo;
     addScore(10);
     floatText('+10', p.x, p.y - 26, '#ffffff', 30);
+    floatText('냠!', P.x + 104, P.y - 58, '#fff3b0', 30);
     Sound.play('fish');
     fxStar(p.x, p.y, rand(-60, 60), rand(-90, -20), 9, '#bfeaff', 0.55);
     fxRing(p.x, p.y, 8, 46, '#ffffff', 0.35, false);
@@ -631,12 +643,14 @@ function collectPickup(p, idx) {
     addScore(50);
     floatText('+50', p.x, p.y - 30, '#ffe066', 40);
     floatText('콤보 UP!', p.x, p.y - 76, '#ffd23e', 24);
+    floatText('꿀맛!', P.x + 108, P.y - 66, '#ffe066', 36);
     Sound.play('gold');
     for (var k = 0; k < 8; k++) fxStar(p.x, p.y, rand(-160, 160), rand(-180, 40), 10, k % 2 ? '#ffe066' : '#fff7c2', 0.7);
     fxRing(p.x, p.y, 10, 80, '#ffe066', 0.45, false);
     S.flash = Math.max(S.flash, 0.22);
     checkComboBonus(p);
   } else if (p.kind === 'shell') {
+    floatText('우와!', P.x + 104, P.y - 74, '#ffd6ff', 34);
     activateShell(p);
   }
 }
@@ -667,17 +681,46 @@ function activateShell(src) {
 }
 
 // ---------------------------------------------------------------- 피격/격파
-function hurtPlayer() {
+function fxBombPuff(x, y) {
+  // 만화풍 연기 팡 + 그을음 콩알
+  for (var i = 0; i < 8; i++) {
+    addParticle({
+      type: 'smoke', x: x + rand(-24, 26), y: y - 42 + rand(-20, 14),
+      vx: rand(-45, 95), vy: rand(-190, -70), g: -55,
+      life: rand(0.55, 0.95), size: rand(11, 20), col: i % 3 === 0 ? '#b9c0c9' : '#eef0f2'
+    });
+  }
+  for (var k = 0; k < 14; k++) {
+    addParticle({
+      type: 'soot', x: x + rand(-10, 22), y: y + rand(-16, 14),
+      vx: rand(-240, 210), vy: rand(-320, -80), g: 980,
+      life: rand(0.45, 0.85), size: rand(2.5, 5.5), col: k % 2 ? '#3a3f4a' : '#5a616e'
+    });
+  }
+  fxRing(x, y, 10, 88, 'rgba(70,78,92,0.9)', 0.4, false);
+}
+
+function hurtPlayer(kind, hx, hy) {
   if (S.state !== 'playing') return;
   if (S.invulnT > 0 || S.shellT > 0) return;
   S.hearts = Math.max(0, S.hearts - 1);
   S.invulnT = HURT_INVULN;
+  S.lastHitKind = kind || '';
   S.combo = 0; S.comboT = 0;
-  S.hitStop = 0.09; S.shake = 16; S.flash = 0.5;
+  S.hitStop = 0.09; S.shake = kind === 'bomb' ? 19 : 16; S.flash = 0.5;
   Sound.play('hit');
+  var px = hx == null ? P.x + 30 : hx, py = hy == null ? P.y - 6 : hy;
   fxRing(P.x, P.y, 16, 110, '#ff8a8a', 0.45, false);
   fxConfetti(P.x, P.y, 12, ['#ff8a8a', '#ffd0a0', '#ffffff']);
   floatText('-1 ♥', P.x, P.y - 92, '#ff6b6b', 34);
+  if (kind === 'bomb') {
+    P.sootT = 1.0;                       // 피격 후 잠깐 그을음
+    P.chompT = 0.16;                     // 놀라서 입 다문 표정
+    fxBombPuff(px, py);
+    floatBubble('켁!', P.x + 104, P.y - 78, '#e0453e', 34);
+  } else {
+    floatBubble('앗!', P.x + 104, P.y - 78, '#e0453e', 32);
+  }
   if (S.hearts <= 0) gameOver();
 }
 
@@ -752,6 +795,36 @@ function updateWhale(dt) {
   P.spoutT -= dt;
   if (P.grounded && P.spoutT <= 0) { P.spoutT = rand(2.8, 5.5); P.spoutNext = 1.0; }
   if (P.spoutNext > 0) P.spoutNext -= dt;
+
+  updateWhaleMouth(dt);
+  if (P.sootT > 0) P.sootT = Math.max(0, P.sootT - dt);
+}
+
+// ---------------------------------------------------------------- 고래 입 벌리기
+// 앞쪽(0 < dx < 172, |dy| < 98)에 물고기·황금 물고기·무지개 조개가 들어오면
+// 가까울수록 크게 입을 벌리고, 먹는 순간(chompT)엔 빠르게 다문다.
+function updateWhaleMouth(dt) {
+  var target = 0;
+  for (var i = 0; i < pickups.length; i++) {
+    var pk = pickups[i];
+    var dx = pk.x - P.x, dy = pk.y - (P.y - 4);
+    if (dx > -12 && dx < 172 && Math.abs(dy) < 98) {
+      var d = Math.hypot(Math.max(0, dx - 26), dy * 0.9);
+      var amt = clamp(1.28 - d / 175, 0.32, 1);
+      if (amt > target) target = amt;
+    }
+  }
+  // 무적 돌진 중엔 신난 입 벌린 미소 유지
+  if (S.shellT > 0) target = Math.max(target, 0.82 + 0.12 * Math.sin(S.t * 14));
+  P.mouthTarget = target;
+  if (P.chompT > 0) {
+    P.chompT = Math.max(0, P.chompT - dt);
+    P.mouthOpen += (0 - P.mouthOpen) * Math.min(1, dt * 30);   // 앙! 하고 재빨리 닫힘
+  } else {
+    var rate = target > P.mouthOpen ? 20 : 9;
+    P.mouthOpen += (target - P.mouthOpen) * Math.min(1, dt * rate);
+  }
+  if (P.mouthOpen < 0.004) P.mouthOpen = 0;
 }
 
 function updateWhaleIdle(dt) {
@@ -813,7 +886,7 @@ function updateHazards(dt) {
     if (hitHazard(hz)) {
       if (S.shellT > 0) { smashHazard(hz, i); }
       else if (S.invulnT <= 0) {
-        hurtPlayer();
+        hurtPlayer(hz.kind, (hz.x + P.x) / 2 + 12, (hz.y + P.y) / 2 - 4);
         hurtHazardFx(hz);
         hazards.splice(i, 1);
         if (S.state !== 'playing') return;
@@ -1250,6 +1323,8 @@ function drawGlideWings() {
 function drawWhale(x, y, tilt, sc, o) {
   o = o || {};
   var blink = !!o.blink;
+  var xEyes = !!o.xEyes;                 // 피격 무적 중 X_X 눈
+  var mouthOpen = clamp(o.mouthOpen || 0, 0, 1);
   var squash = o.squash || 0;
   ctx.save();
   ctx.translate(x, y);
@@ -1322,8 +1397,14 @@ function drawWhale(x, y, tilt, sc, o) {
   ctx.strokeStyle = '#2f4257'; ctx.lineWidth = 3.4; ctx.stroke();
   ctx.restore();
 
-  // --- 눈
-  if (blink) {
+  // --- 눈 (피격 무적 중엔 굵고 귀여운 X_X 눈!)
+  if (xEyes) {
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#fffdf4'; ctx.lineWidth = 14;
+    ctx.beginPath(); ctx.moveTo(41, -25); ctx.lineTo(63, -7); ctx.moveTo(63, -25); ctx.lineTo(41, -7); ctx.stroke();
+    ctx.strokeStyle = '#22303f'; ctx.lineWidth = 6.5;
+    ctx.beginPath(); ctx.moveTo(41, -25); ctx.lineTo(63, -7); ctx.moveTo(63, -25); ctx.lineTo(41, -7); ctx.stroke();
+  } else if (blink) {
     ctx.strokeStyle = '#22303f'; ctx.lineWidth = 4; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(42, -15); ctx.quadraticCurveTo(52, -8, 62, -15); ctx.stroke();
   } else {
@@ -1335,9 +1416,53 @@ function drawWhale(x, y, tilt, sc, o) {
   // 볼터치
   ctx.fillStyle = 'rgba(255, 150, 175, 0.45)';
   ctx.beginPath(); ctx.ellipse(36, 2, 9, 5.5, 0, 0, Math.PI * 2); ctx.fill();
-  // 미소
-  ctx.strokeStyle = '#2f4257'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(70, 8); ctx.quadraticCurveTo(78, 17, 86, 6); ctx.stroke();
+  // --- 입: 닫혀 있을 땐 수줍은 미소, 벌리면 분홍 입속·목구멍·혀가 보이는 앙!
+  if (mouthOpen <= 0.06) {
+    ctx.strokeStyle = '#2f4257'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(70, 8); ctx.quadraticCurveTo(78, 17, 86, 6); ctx.stroke();
+  } else {
+    var mo = mouthOpen;
+    var mouthPath = function () {
+      ctx.beginPath();
+      ctx.moveTo(62, 8);
+      ctx.quadraticCurveTo(74, 3 - 11 * mo, 88, 6 - 14 * mo);
+      ctx.quadraticCurveTo(95 + 3 * mo, 8 + 3 * mo, 86 + 3 * mo, 13 + 15 * mo);
+      ctx.quadraticCurveTo(74, 17 + 15 * mo, 62, 8);
+      ctx.closePath();
+    };
+    ctx.lineJoin = 'round';
+    mouthPath(); ctx.strokeStyle = '#fffdf4'; ctx.lineWidth = 9; ctx.stroke();
+    mouthPath();
+    var mg = ctx.createLinearGradient(62, 0, 94, 26);
+    mg.addColorStop(0, '#7c2447'); mg.addColorStop(1, '#c83d68');
+    ctx.fillStyle = mg; ctx.fill();
+    ctx.save(); mouthPath(); ctx.clip();
+    ctx.fillStyle = 'rgba(90, 20, 45, 0.45)';                 // 목구멍 그늘
+    ctx.beginPath(); ctx.ellipse(70, 12 + 6 * mo, 12, 8 + 4 * mo, 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff7fa0';                                // 분홍 혀
+    ctx.beginPath(); ctx.ellipse(82, 19 + 11 * mo, 15, 7 + 7 * mo, 0.14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.beginPath(); ctx.ellipse(82, 16 + 10 * mo, 8, 2.6, 0.14, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    mouthPath(); ctx.strokeStyle = '#2f4257'; ctx.lineWidth = 3.4; ctx.stroke();
+    // 입꼬리 살짝 올라간 미소 주름
+    ctx.strokeStyle = '#2f4257'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(70, 4); ctx.quadraticCurveTo(64, 2, 61, 5); ctx.stroke();
+  }
+
+  // --- 폭탄 그을음 (피격 직후 잠깐)
+  if (o.soot) {
+    var sa = clamp(o.soot, 0, 1);
+    ctx.save();
+    ctx.globalAlpha *= 0.55 * sa;
+    ctx.fillStyle = '#262b34';
+    var smudges = [[4, -36, 16, 9, -0.3], [40, -40, 11, 7, 0.25], [-26, -10, 13, 8, 0.2], [26, 26, 13, 7, 0.1], [-54, 24, 10, 6, -0.15]];
+    for (var sm = 0; sm < smudges.length; sm++) {
+      var sg = smudges[sm];
+      ctx.beginPath(); ctx.ellipse(sg[0], sg[1], sg[2], sg[3], sg[4], 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
 
   if (o.spout) drawWhaleSpout(-6, -54, o.spout);
   if (o.glide) drawGlideWings();
@@ -1694,6 +1819,23 @@ function drawParticles() {
       ctx.fillRect(-p.size, -p.size * 0.45, p.size * 2, p.size * 0.9);
       ctx.strokeStyle = 'rgba(40,60,80,0.35)'; ctx.lineWidth = 1.2;
       ctx.strokeRect(-p.size, -p.size * 0.45, p.size * 2, p.size * 0.9);
+    } else if (p.type === 'smoke') {
+      // 만화풍 몽글몽글 연기
+      var sr = p.size * (0.7 + u * 1.45);
+      ctx.globalAlpha = Math.min(1, (1 - u) * 1.5) * 0.92;
+      ctx.fillStyle = p.col;
+      ctx.strokeStyle = 'rgba(60,72,90,0.6)'; ctx.lineWidth = 3;
+      for (var sk = 0; sk < 3; sk++) {
+        var sox = sk === 0 ? 0 : (sk === 1 ? -sr * 0.78 : sr * 0.74);
+        var soy = sk === 0 ? -sr * 0.16 : sr * 0.28;
+        var srk = sk === 0 ? sr : sr * 0.68;
+        ctx.beginPath(); ctx.arc(p.x + sox, p.y + soy, srk, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+    } else if (p.type === 'soot') {
+      ctx.globalAlpha = 1 - u * 0.8;
+      ctx.fillStyle = p.col;
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.6, p.size * (1 - u * 0.5)), 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -1707,7 +1849,29 @@ function drawFloaters() {
     ctx.save();
     ctx.globalAlpha = u > 0.7 ? 1 - (u - 0.7) / 0.3 : 1;
     ctx.translate(f.x, f.y); ctx.scale(sc, sc);
-    strokeFillText(f.text, 0, 0, f.size, f.col, '#173a5c', Math.max(5, f.size * 0.24));
+    if (f.bubble) {
+      // 짧은 말풍선 (피격 "켁!" / "앗!")
+      setFont(f.size, 900);
+      var tw = ctx.measureText(f.text).width;
+      var bw = tw + 38, bh = f.size + 24;
+      ctx.fillStyle = '#fffdf4';
+      rr(ctx, -bw / 2, -bh / 2, bw, bh, bh / 2); ctx.fill();
+      ctx.strokeStyle = '#173a5c'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-bw * 0.16, bh / 2 - 1);
+      ctx.lineTo(-bw * 0.36, bh / 2 + 21);
+      ctx.lineTo(bw * 0.04, bh / 2 - 1);
+      ctx.closePath();
+      ctx.fillStyle = '#fffdf4'; ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-bw * 0.16, bh / 2);
+      ctx.lineTo(-bw * 0.36, bh / 2 + 21);
+      ctx.lineTo(bw * 0.04, bh / 2);
+      ctx.strokeStyle = '#173a5c'; ctx.lineWidth = 4; ctx.stroke();
+      strokeFillText(f.text, 0, 1, f.size, f.col, null, 0, 'center', 900);
+    } else {
+      strokeFillText(f.text, 0, 0, f.size, f.col, '#173a5c', Math.max(5, f.size * 0.24));
+    }
     ctx.restore();
   }
 }
@@ -2129,6 +2293,9 @@ function render() {
   drawWhale(P.x, whaleY, P.tilt, wSc, {
     grounded: P.grounded, vy: P.vy, glide: P.glide, squash: P.squash,
     blink: P.blinkDur > 0,
+    xEyes: S.invulnT > 0 && S.shellT <= 0,
+    mouthOpen: P.mouthOpen,
+    soot: P.sootT > 0 ? clamp(P.sootT / 0.45, 0, 1) : 0,
     spout: (!P.grounded || S.shellT > 0) ? 1 : (P.spoutNext > 0 ? clamp(P.spoutNext, 0.4, 1) : 0)
   });
   ctx.restore();
@@ -2328,7 +2495,7 @@ function init() {
 
 // ---------------------------------------------------------------- 디버그/테스트 API
 window.__game = {
-  version: '1.0.0',
+  version: '1.1.0',
   get ready() { return S.ready; },
   get state() { return S.state; },
   get score() { return S.score; },
@@ -2337,6 +2504,14 @@ window.__game = {
   get combo() { return S.combo; },
   get shellT() { return S.shellT; },
   get invulnT() { return S.invulnT; },
+  get mouthOpen() { return P.mouthOpen; },
+  get mouthTarget() { return P.mouthTarget; },
+  get chompT() { return P.chompT; },
+  get sootT() { return P.sootT; },
+  get xEyes() { return S.invulnT > 0 && S.shellT <= 0; },
+  get lastHitKind() { return S.lastHitKind; },
+  get bubbles() { return floaters.filter(function (f) { return !!f.bubble; }).map(function (f) { return f.text; }); },
+  get floatTexts() { return floaters.map(function (f) { return f.text; }); },
   get speed() { return S.speed; },
   get theme() { return THEMES[S.themeCur].key; },
   get themeIdx() { return S.themeCur; },
@@ -2361,6 +2536,7 @@ window.__game = {
   },
   giveShell: function () { if (S.state === 'playing') activateShell(); },
   hurt: function () { S.invulnT = 0; hurtPlayer(); },
+  hurtBy: function (kind) { S.invulnT = 0; hurtPlayer(kind || 'bomb', P.x + 24, P.y - 10); },
   setHearts: function (n) { S.hearts = clamp(n | 0, 0, S.maxHearts); },
   setInvuln: function (n) { S.invulnT = Math.max(0, n || 0); },
   setScore: function (n) { S.score = Math.max(0, n | 0); syncTheme(); },
