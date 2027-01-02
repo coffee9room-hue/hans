@@ -15,11 +15,16 @@ const FONT = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Go
 const SAVE_KEY = 'muscleChickenSlam.v1';
 const SKIN_KEY = 'muscleChickenSlam.skin';   // 'illust' | 'hand'
 
-const HERO_X = 640, HERO_FEET = 590, HERO_H = 212;
+const HERO_X = 640, HERO_FEET = 590;
+const HERO_SCALE = 1.5;                    // 1000톤 근육 닭 1.5배 확대 (기존 212 → 318)
+const HERO_H = 212 * HERO_SCALE;
 const HERO_W = HERO_H * 412 / 640;
-const HERO_CY = 486;
+const HERO_CY = HERO_FEET - HERO_H * 0.5;  // 431 — 몸통 중심(링·오라·이펙트 기준)
+const KETTLE_H = 110;                      // 케틀벨 기본 높이(기존 86 → 약 1.28배)
 
-const RING_ZONE = 98, RING_HALF = 15, RING_START = 236, RING_END = 44, RING_CYCLE = 2.35;
+// PERFECT 타이밍 링 — 1.5배 몸집에 맞춰 비율 유지(PERFECT 도달 시점은 기존과 동일)
+const RING_ZONE = 148, RING_HALF = 21, RING_START = 338, RING_END = 63, RING_CYCLE = 2.35;
+const RING_LABEL_Y = HERO_FEET - HERO_H - 38;   // 252 — 머리 위 PERFECT 문구
 const COMBO_TIME = 3.6, FEVER_MAX = 100;
 const SLAM_CD = 0.72, DASH_CD = 0.32;
 
@@ -739,7 +744,7 @@ function applyHitArea(kind, dir, perfect) {
       addFever(5);
       Sound.perfect();
       fxSpark(HERO_X, HERO_CY, 22, '#ffe14d');
-      floatText('PERFECT!!', HERO_X, 336, '#fff3a0', 46, '#b45700', 1.0);
+      floatText('PERFECT!!', HERO_X, HERO_FEET - HERO_H - 62, '#fff3a0', 46, '#b45700', 1.0);
       checkBossSpawn();
     }
   }
@@ -801,7 +806,7 @@ function hurtPlayer() {
   S.combo = 0; S.comboTimer = 0;
   S.shake = Math.max(S.shake, 13); S.flash = 0.35; S.flashCol = '#ff5b5b';
   Sound.hurt();
-  floatText('-1 ♥', HERO_X, 350, '#ff9a9a', 40, '#5a0000', 0.9);
+  floatText('-1 ♥', HERO_X, HERO_FEET - HERO_H - 30, '#ff9a9a', 40, '#5a0000', 0.9);
   fxSpark(HERO_X, HERO_CY, 12, '#ff9a9a');
   if (S.hearts <= 0) { S.hearts = 0; gameOver(); }
   return true;
@@ -1302,8 +1307,12 @@ function drawRangeFx() {
   ctx.lineWidth = 7; ctx.strokeStyle = inZone ? '#fffbe0' : '#ffe14d';
   ctx.shadowColor = '#ffcc00'; ctx.shadowBlur = 16; ctx.stroke(); ctx.shadowBlur = 0;
   ctx.fillStyle = inZone ? '#fffbe0' : '#ffe14d'; ctx.beginPath(); ctx.arc(cx, cy - r, 7.5, 0, TAU); ctx.fill();
-  if (inZone) outText(ctx, 'PERFECT!', cx, cy - RING_ZONE - 16, 26, '#fff7b0', '#7a3c00', 8, 'center');
-  else outText(ctx, 'PERFECT', cx, cy - RING_ZONE - 16, 17, 'rgba(255,242,180,.9)', 'rgba(90,45,0,.8)', 5, 'center');
+  // 배너가 떠 있는 동안에는 머리 위 문구가 배너와 겹치므로 숨긴다(링 자체는 그대로)
+  const bannerOn = !!(S.banner && S.banner.text && S.banner.t < S.banner.dur);
+  if (!bannerOn) {
+    if (inZone) outText(ctx, 'PERFECT!', cx, RING_LABEL_Y, 26, '#fff7b0', '#7a3c00', 8, 'center');
+    else outText(ctx, 'PERFECT', cx, RING_LABEL_Y, 17, 'rgba(255,242,180,.9)', 'rgba(90,45,0,.8)', 5, 'center');
+  }
   ctx.restore();
 
   // 충격파 링
@@ -1553,13 +1562,14 @@ function drawHero() {
   }
   const hx = HERO_X + offX, feet = HERO_FEET;
   const blink = S.invuln > 0 && Math.floor(S.time * 16) % 2 === 0;
-  drawShadow(hx, feet + 4, 68, 18);
+  drawShadow(hx, feet + 4, 100, 22);
   const pulse = 0.85 + 0.15 * Math.sin(S.time * 4);
-  const aura = ctx.createRadialGradient(hx, feet - 100, 12, hx, feet - 100, 160);
+  const auraR = HERO_H * 0.78;
+  const aura = ctx.createRadialGradient(hx, HERO_CY, 16, hx, HERO_CY, auraR);
   aura.addColorStop(0, 'rgba(255,250,220,' + (0.8 * pulse) + ')');
   aura.addColorStop(0.55, 'rgba(255,226,140,' + (0.32 * pulse) + ')');
   aura.addColorStop(1, 'rgba(255,226,140,0)');
-  ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(hx, feet - 100, 160, 0, TAU); ctx.fill();
+  ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(hx, HERO_CY, auraR, 0, TAU); ctx.fill();
 
   ctx.save();
   if (blink) ctx.globalAlpha = 0.42;
@@ -1576,26 +1586,26 @@ function drawHeroKettle(hx, feet, dashP) {
     const q = 1 - h.slamT / h.slamDur;
     if (q < 0.22) {
       const k = easeOut(q / 0.22);
-      const kx = lerp(hx + 88, HERO_X, k), ky = lerp(feet - 120, 268, k), ks = lerp(1, 1.5, k), krot = lerp(0, -0.18, k);
+      const kx = lerp(hx + 132, HERO_X, k), ky = lerp(feet - 180, 186, k), ks = lerp(1, 1.5, k), krot = lerp(0, -0.18, k);
       drawKettleAt(kx, ky, ks, krot);
     } else if (q < 0.4) {
       const k = (q - 0.22) / 0.18;
-      drawKettleAt(HERO_X, lerp(268, feet - 42, k * k), lerp(1.5, 1.9, k), 0.1);
+      drawKettleAt(HERO_X, lerp(186, feet - 46, k * k), lerp(1.5, 1.9, k), 0.1);
     } else {
       const k = (q - 0.4) / 0.6;
-      drawKettleAt(HERO_X, feet - 38, lerp(1.9, 1.62, Math.min(1, k * 3)), 0);
+      drawKettleAt(HERO_X, feet - 44, lerp(1.9, 1.62, Math.min(1, k * 3)), 0);
     }
     return;
   }
   if (h.dashT > 0) {
     const s = Math.sin(Math.PI * dashP);
-    drawKettleAt(hx + h.dashDir * 92 * s, feet - 140 - 26 * s, 1.15, h.dashDir * (0.6 + 1.7 * dashP) * s);
+    drawKettleAt(hx + h.dashDir * 138 * s, feet - 210 - 39 * s, 1.15, h.dashDir * (0.6 + 1.7 * dashP) * s);
     return;
   }
-  drawKettleAt(hx + 88, feet - 120 + Math.sin(S.time * 3.2 + 1) * 8, 1, Math.sin(S.time * 2.4) * 0.06);
+  drawKettleAt(hx + 132, feet - 180 + Math.sin(S.time * 3.2 + 1) * 10, 1, Math.sin(S.time * 2.4) * 0.06);
 }
 function drawKettleAt(kx, ky, ks, krot) {
-  const kh = 86 * ks, kw = 86 * imgAspect(IMG.kettle, 253 / 330) * ks;
+  const kh = KETTLE_H * ks, kw = KETTLE_H * imgAspect(IMG.kettle, 253 / 330) * ks;
   ctx.save(); ctx.translate(kx, ky); ctx.rotate(krot);
   if (IMG.kettle) { ctx.save(); ctx.filter = 'drop-shadow(0 4px 4px rgba(70,35,0,.5))'; ctx.drawImage(IMG.kettle, -kw / 2, -kh / 2, kw, kh); ctx.restore(); }
   else drawKettleFallback(kw, kh);
@@ -1606,8 +1616,8 @@ function drawKettleAt(kx, ky, ks, krot) {
 function drawTopFx() {
   for (const sl of slashes) {
     const p = clamp(sl.t / sl.dur, 0, 1);
-    const cx = HERO_X + sl.dir * 34, cy = HERO_CY + 8;
-    const rad = 135 + 70 * easeOut(p);
+    const cx = HERO_X + sl.dir * 50, cy = HERO_CY + 8;
+    const rad = 165 + 88 * easeOut(p);
     const a0 = sl.dir > 0 ? -0.95 : Math.PI - 0.95;
     const a1 = sl.dir > 0 ? 0.95 : Math.PI + 0.95;
     ctx.save(); ctx.globalAlpha = Math.max(0, 1 - p); ctx.lineCap = 'round';
@@ -1742,11 +1752,12 @@ function drawBanner() {
   const b = S.banner;
   if (!b || !b.text || b.t >= b.dur) return;
   const p = b.t / b.dur;
-  const sc = p < 0.16 ? easeOut(p / 0.16) * 1.12 : 1 - Math.min(1, (p - 0.16) * 0.25) * 0.06;
+  const sc = p < 0.16 ? easeOut(p / 0.16) * 1.08 : 1 - Math.min(1, (p - 0.16) * 0.25) * 0.06;
   const alpha = p > 0.78 ? clamp((1 - p) / 0.22, 0, 1) : 1;
-  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(640, 206); ctx.scale(sc, sc);
-  outText(ctx, b.text, 0, 0, 62, b.col, '#4a2200', 14, 'center');
-  if (b.sub) outText(ctx, b.sub, 0, 54, 24, '#fff7d6', '#4a2200', 8, 'center');
+  // 1.5배 근육 닭 머리 위·보스 HP 바 아래로 들어오는 높이(상단 콤보·보스바와 1.5배 영웅 사이)
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(640, 196); ctx.scale(sc, sc);
+  outText(ctx, b.text, 0, 0, 56, b.col, '#4a2200', 12, 'center');
+  if (b.sub) outText(ctx, b.sub, 0, 40, 18, '#fff7d6', '#4a2200', 7, 'center');
   ctx.restore();
 }
 

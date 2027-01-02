@@ -22,10 +22,11 @@ const TAU = Math.PI * 2;
 const HERO_H = 128;
 const HERO_W = HERO_H * 456 / 480;
 const HERO_HW = 26, HERO_HH = 44;       // 히트박스 반폭/반높이(중심은 발에서 46 위)
-const MUSCLE_SCALE = 1.55;              // 근육 닭 변신 시 1.55배
-const MUSCLE_H = HERO_H * MUSCLE_SCALE; // ≈ 198.4
+const MUSCLE_SCALE = 2.325;             // 근육 닭 변신 시 1.55배 × 1.5 = 2.325배 (기존 대비 1.5배 확대)
+const MUSCLE_H = HERO_H * MUSCLE_SCALE; // ≈ 297.6
 const MUSCLE_W = MUSCLE_H * 488 / 760;
-const MUSCLE_HW = 40, MUSCLE_HH = 74;
+const MUSCLE_CY = 117;                  // 히트박스 중심 높이(발에서 위로) — 기존 78 × 1.5
+const MUSCLE_HW = 60, MUSCLE_HH = 111;  // 히트박스 반폭/반높이 — 기존 40/74 × 1.5
 const MUSCLE_TIME = 10;                 // 변신 지속 10초
 // 총(닭 모양 알 총) 메타 — gun.png 실측 비율
 const GUN_GH = 78;
@@ -1305,13 +1306,13 @@ function spawnPB(x, y, ang, kind) {
 function fireWeapon() {
   if (P.muscleT > 0) {
     // 💪 변신 중: 대형 황금알 3연발(관통)
-    const mx = P.x + P.facing * 42, my = P.y - 122;
+    const mx = P.x + P.facing * 63, my = P.y - 183;
     spawnPB(mx, my, -0.24, 'bigGold');
     spawnPB(mx, my, 0, 'bigGold');
     spawnPB(mx, my, 0.24, 'bigGold');
     P.fireCd = 0.125; P.recoil = 1;
     Sound.shootBig();
-    pfStar(P.x + P.facing * 70, my, rand(-40, 40), rand(-60, -10), 0.18, 20, '#ffe066');
+    pfStar(P.x + P.facing * 105, my, rand(-40, 40), rand(-60, -10), 0.18, 26, '#ffe066');
     return;
   }
   // 총구는 시각용, 알은 몸 앞쪽에서 출발( 붙어 있는 적도 맞도록 )
@@ -1417,17 +1418,17 @@ function startMuscle() {
   setBanner('1000톤 근육 닭 변신!!', 1.9, '#ffe066', '💪🍳💪');
   Sound.transform();
   Sound.bgmSetRate(Sound.BGM_RATE_MUSCLE);   // 변신 중 BGM 살짝 빠르게(1.12배) — 신나는 에너지 연출
-  pfRing(P.x, P.y - 90, 30, 340, 0.5, '#ffe066', 15);
-  pfRing(P.x, P.y - 90, 20, 210, 0.38, '#ffffff', 11);
+  pfRing(P.x, P.y - 135, 34, 400, 0.5, '#ffe066', 16);
+  pfRing(P.x, P.y - 135, 22, 250, 0.38, '#ffffff', 12);
   for (let i = 0; i < 26; i++) {
     const a = i / 26 * TAU;
-    pfStar(P.x + Math.cos(a) * 60, P.y - 90 + Math.sin(a) * 60, Math.cos(a) * rand(200, 460), Math.sin(a) * rand(200, 460) - 60, rand(0.4, 0.7), rand(8, 14), i % 2 ? '#ffe066' : '#fff6b0');
+    pfStar(P.x + Math.cos(a) * 85, P.y - 135 + Math.sin(a) * 85, Math.cos(a) * rand(220, 500), Math.sin(a) * rand(220, 500) - 60, rand(0.4, 0.7), rand(9, 16), i % 2 ? '#ffe066' : '#fff6b0');
   }
   // 주변 적은 밀려나며 격파
   for (const e of enemies) {
     if (!e.alive) continue;
-    const d = Math.hypot(e.x - P.x, e.y - (P.y - 80));
-    if (d < 215) {
+    const d = Math.hypot(e.x - P.x, e.y - (P.y - 120));
+    if (d < 245) {
       if (!e.boss) { e.vx = sign(e.x - P.x) * 420; e.vy = -380; e.onGround = false; damageEnemy(e, 999, P.x, 'muscle'); }
       else damageEnemy(e, 18, P.x, 'muscle');
     }
@@ -1440,8 +1441,8 @@ function endMuscle() {
   P.slamT = 0; P.slamHit = false; P.stepT = 0;
   Sound.revert();
   Sound.bgmSetRate(1);                        // BGM 속도 원래대로 복귀
-  pfRing(P.x, P.y - 80, 20, 190, 0.4, '#ffffff', 9);
-  pfText('꼬꼬!', P.x, P.y - 210, '#ffffff', 32);
+  pfRing(P.x, P.y - 120, 22, 230, 0.4, '#ffffff', 9);
+  pfText('꼬꼬!', P.x, P.y - 320, '#ffffff', 32);
 }
 
 // ---------------------------------------------------------------- 총알 업데이트
@@ -1728,7 +1729,7 @@ function pickItem(it) {
   if (it.kind === 'goldEgg' || it.kind === 'friedBig') {
     if (muscle) {
       P.gauge = Math.min(P.gaugeMax, P.gauge + 40);
-      pfText('대파 충전!', P.x, P.y - 170, '#b8ff9a', 28);
+      pfText('대파 충전!', P.x, P.y - 300, '#b8ff9a', 28);
       Sound.pick();
     } else if (it.kind === 'goldEgg') {
       P.power = 'gold'; P.powerT = P.powerMax;
@@ -1781,7 +1782,7 @@ function collideAll() {
     }
   }
   // 2) 플레이어 몸체
-  const pcx = P.x, pcy = P.y - (muscle ? 78 : 46);
+  const pcx = P.x, pcy = P.y - (muscle ? MUSCLE_CY : 46);
   const phw = muscle ? MUSCLE_HW : HERO_HW, phh = muscle ? MUSCLE_HH : HERO_HH;
   // 2a) 적 탄 → 플레이어
   for (const b of eBullets) {
@@ -1983,14 +1984,14 @@ function drawHeroFallback(c) {
   c.fillStyle = '#3a2412'; c.beginPath(); c.arc(-12, -84, 4, 0, TAU); c.arc(12, -84, 4, 0, TAU); c.fill();
 }
 function drawMuscleFallback(c) {
-  c.fillStyle = '#fffdf5'; c.strokeStyle = '#7a6a55'; c.lineWidth = 5;
-  c.beginPath(); c.ellipse(0, -78, 54, 76, 0, 0, TAU); c.fill(); c.stroke();
-  c.fillStyle = '#ff6b5a'; c.beginPath(); c.ellipse(0, -168, 10, 18, 0, 0, TAU); c.fill();
-  c.fillStyle = '#ffd54a'; c.beginPath(); c.moveTo(22, -104); c.lineTo(52, -96); c.lineTo(22, -88); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = '#3a2412'; c.beginPath(); c.arc(-14, -122, 5, 0, TAU); c.arc(14, -122, 5, 0, TAU); c.fill();
-  c.strokeStyle = 'rgba(120,100,80,0.6)'; c.lineWidth = 4;
-  c.beginPath(); c.moveTo(-30, -90); c.quadraticCurveTo(0, -70, 30, -90); c.stroke();
-  c.beginPath(); c.moveTo(0, -90); c.lineTo(0, -10); c.stroke();
+  c.fillStyle = '#fffdf5'; c.strokeStyle = '#7a6a55'; c.lineWidth = 7.5;
+  c.beginPath(); c.ellipse(0, -117, 81, 114, 0, 0, TAU); c.fill(); c.stroke();
+  c.fillStyle = '#ff6b5a'; c.beginPath(); c.ellipse(0, -252, 15, 27, 0, 0, TAU); c.fill();
+  c.fillStyle = '#ffd54a'; c.beginPath(); c.moveTo(33, -156); c.lineTo(78, -144); c.lineTo(33, -132); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#3a2412'; c.beginPath(); c.arc(-21, -183, 7.5, 0, TAU); c.arc(21, -183, 7.5, 0, TAU); c.fill();
+  c.strokeStyle = 'rgba(120,100,80,0.6)'; c.lineWidth = 6;
+  c.beginPath(); c.moveTo(-45, -135); c.quadraticCurveTo(0, -105, 45, -135); c.stroke();
+  c.beginPath(); c.moveTo(0, -135); c.lineTo(0, -15); c.stroke();
 }
 
 function drawGunLocal(c) {
@@ -2058,20 +2059,20 @@ function drawSwing() {
 function drawKettleSlam(f, y) {
   // f: facing, 0..0.55 경과 시간
   const t = P.slamDur - P.slamT;
-  const KH = 132, KW = KH * imgAspect(IMG.kettle, 253 / 330);
+  const KH = 172, KW = KH * imgAspect(IMG.kettle, 253 / 330);   // 1.5배 근육 닭에 맞춰 케틀벨 132 → 172 (약 1.3배)
   let px, py, rot = 0, alpha = 1;
   if (t < 0.25) {
     const k = t / 0.25;            // 들어올리기
-    px = P.x + f * lerp(-40, 6, k);
-    py = P.y + lerp(-186, -300, k);
+    px = P.x + f * lerp(-48, 8, k);
+    py = P.y + lerp(-205, -310, k);
     rot = lerp(0.3, -0.2, k);
   } else if (t < 0.30) {
     const k = (t - 0.25) / 0.05;   // 내리찍기
-    px = P.x + f * lerp(6, 150, k);
-    py = P.y + lerp(-300, -30, k);
+    px = P.x + f * lerp(8, 176, k);
+    py = P.y + lerp(-310, -34, k);
     rot = lerp(-0.2, 0.35, k);
   } else {
-    px = P.x + f * 150; py = P.y - 30; rot = 0.35;
+    px = P.x + f * 176; py = P.y - 34; rot = 0.35;
     if (t > 0.44) alpha = clamp(1 - (t - 0.44) / 0.11, 0, 1);
   }
   ctx.save();
@@ -2082,7 +2083,7 @@ function drawKettleSlam(f, y) {
   // 1000톤 글자 강조
   if (t >= 0.25 && t < 0.5) {
     const k = clamp((t - 0.25) / 0.25, 0, 1);
-    drawText(ctx, '1000톤!', P.x + f * 150, P.y - 150 - k * 40, 44, { fill: '#ffe066', stroke: '#7a3a00', lw: 9, alpha: clamp(1.2 - k, 0, 1) });
+    drawText(ctx, '1000톤!', P.x + f * 176, P.y - 205 - k * 40, 50, { fill: '#ffe066', stroke: '#7a3a00', lw: 10, alpha: clamp(1.2 - k, 0, 1) });
   }
 }
 
@@ -2109,23 +2110,23 @@ function drawPlayer() {
     ctx.fillStyle = `rgba(255,244,160,${0.18 + 0.1 * pulse})`;
     for (let i = 0; i < 10; i++) {
       ctx.rotate(TAU / 10);
-      ctx.beginPath(); ctx.moveTo(34, -9); ctx.lineTo(MUSCLE_H * 0.86, 0); ctx.lineTo(34, 9); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(51, -14); ctx.lineTo(MUSCLE_H * 0.86, 0); ctx.lineTo(51, 14); ctx.closePath(); ctx.fill();
     }
     ctx.restore();
     // 반짝이
     for (let i = 0; i < 5; i++) {
       const a = S.time * 2.4 + i * TAU / 5;
-      const sx = x + Math.cos(a) * 84, sy = cy + Math.sin(a * 1.3) * 86;
-      starPath(ctx, sx, sy, 11 + 3 * Math.sin(S.time * 8 + i), 4.5, 4, a); ctx.fillStyle = 'rgba(255,246,170,0.9)'; ctx.fill();
+      const sx = x + Math.cos(a) * 126, sy = cy + Math.sin(a * 1.3) * 129;
+      starPath(ctx, sx, sy, 15 + 4 * Math.sin(S.time * 8 + i), 6, 4, a); ctx.fillStyle = 'rgba(255,246,170,0.9)'; ctx.fill();
     }
     // 근육 닭 스프라이트
-    const bob = P.onGround ? (Math.abs(P.vx) > 60 ? Math.abs(Math.sin(S.time * 9)) * 6 : Math.sin(S.time * 2.6) * 2) : 0;
+    const bob = P.onGround ? (Math.abs(P.vx) > 60 ? Math.abs(Math.sin(S.time * 9)) * 8 : Math.sin(S.time * 2.6) * 3) : 0;
     ctx.save();
     ctx.globalAlpha *= alpha;
     ctx.translate(x, y + 3 - bob);
     if (P.facing < 0) ctx.scale(-1, 1);
     if (P.onGround && Math.abs(P.vx) > 60) ctx.rotate(Math.sin(S.time * 9) * 0.03);
-    ctx.shadowColor = 'rgba(110,60,10,0.5)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 4;
+    ctx.shadowColor = 'rgba(110,60,10,0.5)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 6;
     if (!drawMuscleSprite(ctx)) drawMuscleFallback(ctx);
     ctx.restore();
     if (P.slamT > 0) drawKettleSlam(P.facing, y);
@@ -2720,7 +2721,7 @@ function renderHUD() {
     ctx.save();
     ctx.globalAlpha = alpha;
     const sc = 1.2 - 0.2 * inK + 0.03 * Math.sin(S.time * 14);
-    ctx.translate(VW / 2, 290);
+    ctx.translate(VW / 2, 232);   // 1.5배 근육 닭 머리 위(변신 배너·문구)와 겹치지 않게 상단으로
     ctx.scale(sc, sc);
     drawText(ctx, b.text, 0, 0, 66, { fill: b.col, stroke: '#4a1c00', lw: 13 });
     if (b.sub) drawText(ctx, b.sub, 0, -66, 30, { fill: '#ffffff', stroke: '#4a1c00', lw: 7 });
