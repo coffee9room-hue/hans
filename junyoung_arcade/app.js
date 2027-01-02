@@ -112,7 +112,22 @@
       tags: ['자동차', '횡스크롤', '추격', '슈팅', '터보', '로켓', '보스전', '포탑', '스킨 전환', '준영이 손그림'],
       meta: ['7호 게임', '혼자서 놀기'],
       controls: 'PC: ←→/A·D 이동 · ↑/W/Space 점프 · Q·F·Tab 포탑 앞↔뒤 · V 스킨 · M 음소거 / 폰: 드래그 이동 · ⬆️ 점프 · 🔄 포탑',
-      addedAt: '2027-01-02', today: true, scoreKey: 'turboYellowCar.v1'
+      addedAt: '2027-01-02', today: false, scoreKey: 'turboYellowCar.v1'
+    },
+    {
+      id: 'cyber_arena', no: 8, status: 'live', badge: '3D 배틀로얄',
+      title: '사이버 아레나',
+      tagline: '헬멧 쓰고 네온 도심으로! 로봇 12명과 최후의 1인 VICTORY!',
+      description: '카툰 준영이가 전술 헬멧과 투명 시안 바이저를 쓰고 200m 네온 도심에 투입! 에너지 라이플·SMG·샷건·보급 스나이퍼로 무장하고 자기장(블루존)을 피하며 로봇 생존자 12명과 최후의 1인을 가려요. TPS↔FPS 바이저 시점 전환, 자동 루팅, 충격 수류탄, 빨간 연기 보급 상자까지!',
+      note: '3D WebGL(Three.js) · TPS↔FPS 바이저 · 전용 수노 BGM!',
+      url: '../cyber_arena/',
+      thumb: 'assets/thumb_cyber_arena.webp',
+      thumbAlt: '안경 쓴 카툰 소년과 헬멧·투명 시안 바이저를 쓴 모습, 네온 도심 전장이 배경인 사이버 아레나 표지',
+      character: '준영, 로봇 생존자 12명, 전술 헬멧 Lv.1~3, 에너지 라이플, 스캐터 펄스, 레일 스나이퍼, 보급 상자',
+      tags: ['3D', '배틀로얄', '슈팅', '네온', '자기장', 'TPS', 'FPS', '헬멧', '준영이'],
+      meta: ['8호 게임', '혼자서 놀기'],
+      controls: 'PC: WASD 이동 · 마우스(클릭 후) 시점 · 좌클릭 발사 · Space 점프 · C 앉기 · R 재장전 · 1/2 무기 · V TPS↔FPS · G 수류탄 · H 회복 · E 교체 · M 소리 / 폰: 왼쪽 40% 조이스틱 · 오른쪽 드래그 시점 · 발사 버튼(누른 채 드래그) · 조준=시점 전환',
+      addedAt: '2027-01-02', today: true, scoreKey: 'cyberArena.v1'
     }
   ];
 

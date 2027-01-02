@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#060b18">
+<title>사이버 아레나 — CYBER ARENA</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app" data-state="title">
+  <canvas id="game"></canvas>
+
+  <!-- ── HUD ─────────────────────────────────────────── -->
+  <div id="hud">
+    <div id="topLeft">
+      <canvas id="minimap" width="300" height="300"></canvas>
+      <div id="mmLabel">RADAR · 90m</div>
+    </div>
+
+    <div id="topCenter">
+      <div id="zoneInfo"><span id="zonePhase">페이즈 1</span><span id="zoneTimer">2:00</span></div>
+      <div id="killfeed"></div>
+    </div>
+
+    <div id="topRight">
+      <div class="stat"><b id="aliveN">13</b><span>생존</span></div>
+      <div class="stat"><b id="killN">0</b><span>킬</span></div>
+      <div id="armorInfo"><span id="helmetLv">Lv.1</span></div>
+      <button id="btnMute" class="miniBtn" aria-label="음소거">소리</button>
+    </div>
+
+    <div id="crosshair"><i class="ch t"></i><i class="ch b"></i><i class="ch l"></i><i class="ch r"></i><i class="ch dot"></i></div>
+    <div id="hitmarker">✕</div>
+
+    <!-- FPS 투명 시안 바이저 HUD 프레임 -->
+    <div id="visor">
+      <div class="vframe top"></div>
+      <div class="vframe bottom"></div>
+      <div class="vframe left"></div>
+      <div class="vframe right"></div>
+      <div id="visorLabel">Lv.1 TACTICAL VISOR <span id="visorFps">FPS</span></div>
+      <div id="visorScan"></div>
+    </div>
+
+    <!-- 스나이퍼 스코프 -->
+    <div id="scope">
+      <div class="scopeInner">
+        <i class="sline h"></i><i class="sline v"></i><i class="sdot"></i>
+      </div>
+      <div id="scopeInfo">레일 스나이퍼 · 4.0×</div>
+    </div>
+
+    <div id="zoneWarn">⚠ 자기장 밖! 안전지대로 이동!</div>
+    <div id="dmgVignette"></div>
+    <div id="toasts"></div>
+
+    <div id="healBar"><div id="healFill"></div><span id="healLabel">회복 중…</span></div>
+    <div id="reloadHint">재장전 중…</div>
+
+    <div id="swapPrompt"><b>교체</b> <span id="swapText"></span></div>
+
+    <!-- 하단 중앙: 무기 2칸 · 회복 · 수류탄 · HP/실드 -->
+    <div id="bottomBar">
+      <button class="tbtn invbtn" data-act="grenade" id="btnGrenade">수류탄<i id="grenN">1</i></button>
+      <button class="tbtn invbtn" data-act="heal" id="btnHeal">회복<i id="healN">1</i></button>
+      <div id="slots">
+        <button class="tbtn slot" data-act="slot0" id="slot0"><b id="slot0Name">AR</b><span id="slot0Ammo">30/60</span></button>
+        <button class="tbtn slot" data-act="slot1" id="slot1"><b id="slot1Name">—</b><span id="slot1Ammo">비어 있음</span></button>
+      </div>
+      <div id="bars">
+        <div class="bar shield"><i id="shieldBar"></i><span id="shieldTxt">실드 0</span></div>
+        <div class="bar hp"><i id="hpBar"></i><span id="hpTxt">100</span></div>
+      </div>
+      <button class="tbtn invbtn" data-act="swap" id="btnSwap">교체</button>
+    </div>
+
+    <!-- 터치 조작 버튼 (모바일 가로) -->
+    <div id="touchControls">
+      <button class="tbtn rbtn fire" data-act="fire" id="btnFire">발사</button>
+      <button class="tbtn rbtn" data-act="ads" id="btnAds">조준</button>
+      <button class="tbtn sbtn" data-act="jump" id="btnJump">점프</button>
+      <button class="tbtn sbtn" data-act="crouch" id="btnCrouch">앉기</button>
+      <button class="tbtn sbtn" data-act="reload" id="btnReload">재장전</button>
+      <button class="tbtn sbtn" data-act="view" id="btnView">시점</button>
+    </div>
+    <div id="joy"><div id="joyKnob"></div></div>
+    <div id="hint">WASD 이동 · 마우스/화살표 시점 · 좌클릭 발사 · Space 점프 · C 앉기 · R 재장전 · 1/2 무기 · V 시점 · G 수류탄 · H 회복 · E 교체 · M 소리</div>
+  </div>
+
+  <!-- ── 인트로 컷씬 (7초 · 1초 후 스킵 가능) ─────────── -->
+  <div id="cutscene">
+    <div class="csBg"></div>
+    <div class="csGlow g1"></div>
+    <div class="csGlow g2"></div>
+    <img id="csBoy" src="assets/intro_boy.webp" alt="헬멧 전 안경 쓴 카툰 소년">
+    <img id="csHero" src="assets/intro_hero.webp" alt="헬멧과 투명 시안 바이저를 쓴 카툰 소년">
+    <div id="csVisorSweep"></div>
+    <div id="csTitle"><b>사이버 아레나</b><span>CYBER ARENA · Lv.1 DEPLOY</span></div>
+    <div id="csCaption">평범한(그리고 윙크하는) 사이버 거리 소년, 준영</div>
+    <div id="csBoot">
+      <div id="boot1">&gt; TACTICAL VISOR Lv.1 ........ <em>ONLINE</em></div>
+      <div id="boot2">&gt; HP 100 · SHIELD 0 ........ <em>READY</em></div>
+      <div id="boot3">&gt; RADAR 90m ............... <em>READY</em></div>
+      <div id="boot4">&gt; 생존자 13명 · 블루존 ........ <em>DROP!</em></div>
+    </div>
+    <button id="csSkip">건너뛰기 ▶</button>
+  </div>
+
+  <!-- ── 타이틀 ──────────────────────────────────────── -->
+  <div id="title">
+    <div class="tCard">
+      <div class="tLogo">사이버 <em>아레나</em></div>
+      <div class="tSub">CYBER ARENA · v1.0 · NEON SURVIVAL</div>
+      <p class="tDesc">200m 네온 도심에 로봇 생존자 12명과 투입!<br>무기를 줍고, 자기장을 피하고, <b>최후의 1인</b>이 되어라!</p>
+      <button id="btnStart">▶ 탭해서 시작</button>
+      <div id="bestRec">최고 기록 불러오는 중…</div>
+      <div class="tHelp">
+        <div><b>PC</b> WASD 이동 · 마우스(클릭 후) 시점 · 좌클릭 발사 · Space 점프 · C 앉기 · R 장전 · V TPS/FPS · G 수류탄 · H 회복 · E 교체</div>
+        <div><b>폰</b> 왼쪽 40% 조이스틱 · 오른쪽 드래그 시점 · 발사 버튼(끌어서 조준) · 조준=TPS/FPS</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 결과 ────────────────────────────────────────── -->
+  <div id="result">
+    <div class="rCard">
+      <div id="resTitle">VICTORY!</div>
+      <div id="resSub">최후의 1인! VICTORY!</div>
+      <div id="resStats"></div>
+      <div id="resBest"></div>
+      <button id="btnRetry">↻ 한 판 더</button>
+    </div>
+  </div>
+
+  <div id="loading">로딩 중… 3D 네온 도심을 만드는 중</div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
