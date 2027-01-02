@@ -162,7 +162,7 @@ const BOSS_MAX = 260, ACT3_HP = 130;
 const CW_BASE = 206, CW_UP = 252, CW_BOSS = 330, CW_HAMMER = 60;
 const P_MIN_X = 130, P_MAX_X = 700;
 // v2.0 피날레: 최후의 총알 맞대결(연타) 설정
-const CLASH = { HP: 25, PX: 240, BX: 1040, CY: GROUND - 172, TAP: 0.055, DRAIN: 0.11, DRAIN_HI: 0.04, HI: 0.7, START: 0.5, WIN_T: 3.0 };
+const CLASH = { HP: 25, PX: 240, BX: 1040, CY: GROUND - 172, TAP: 0.028, DRAIN: 0.165, DRAIN_HI: 0.095, HI: 0.68, START: 0.5, WIN_T: 3.0 };
 // v2.0 앞범퍼 톱니 근접 공격 + 2초 뒤 보스 급회피
 const SAW = { DUR: 2.0, TICK: 0.25, NEAR: 95, DMG: [3, 4], DODGE_CD: 1.2, DODGE_DUR: 1.15, DODGE_PEAK: 1215 };
 const CLASH_WORDS = ['쾅!', '파직!', '콰앙!', '밀어!', '쾅쾅!', '번쩍!', '지지직!', '갈겨!', '밀어내라!'];
@@ -790,8 +790,20 @@ function updateClash(dt) {
   c.coreR += (1 - c.coreR) * Math.min(1, dt * 12);
   if (P.flashMuzzle > 0) P.flashMuzzle -= dt;
   if (B.flashA > 0) B.flashA = Math.max(0, B.flashA - dt * 3);
-  // 보스의 저항: 시간이 지나도 완만하게 (4학년이 신나게 이길 수 있게)
-  c.pos -= (CLASH.DRAIN + (c.pos > CLASH.HI ? CLASH.DRAIN_HI : 0)) * dt;
+  // 보스의 저항 + 2.4초마다 0.7초 역공 파동(진짜 손가락 땀 나는 밀당 신경전!)
+  const waveCycle = c.t % 2.4;
+  const surging = (c.t > 0.9 && waveCycle > 1.7);
+  if (surging && !c._surged) {
+    c._surged = true;
+    popup(B.x - 160, CLASH.CY - 125, '😡 크르르! 역공!', '#ff6b6b', 38, 0.75);
+    c.rings.push({ life: 0.5, max: 0.5, r0: 45, r1: 260, c: '#ff4757' });
+    tone(140, 0.24, 'sawtooth', 0.07, -45);
+  } else if (!surging) {
+    c._surged = false;
+  }
+  const lowSave = c.pos < 0.25 ? 0.55 : 1.0; // 위험할 땐 살짝 완화 → 극적 역전 가능
+  const surgeAdd = surging ? 0.09 : 0;
+  c.pos -= (CLASH.DRAIN + (c.pos > CLASH.HI ? CLASH.DRAIN_HI : 0) + surgeAdd) * lowSave * dt;
   const cx = clashX(), cy = CLASH.CY;
   if (c.pos <= 0) { c.pos = 0; clashLose(); return; }
 
