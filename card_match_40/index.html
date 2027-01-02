@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a1030">
+<title>카드 짝맞추기 40장 — 준영이 오락실 9호</title>
+<meta name="description" content="20종 캐릭터 40장(20쌍) 카드 짝맞추기! 같은 그림 / 손그림↔일러스트 모드, 무제한~180초 시간제한, 혼자서·2인 대결!">
+<style>
+/* ─────────────────────────────────────────────────────────────
+   카드 짝맞추기 40장 (card_match_40) — 준영이 오락실 9호
+   단일 HTML · 외부 라이브러리 없음 · ctx.filter 미사용
+   ───────────────────────────────────────────────────────────── */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+  background: #070c24; color: #eef3ff;
+  font-family: "Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none;
+  touch-action: manipulation;
+}
+button { font-family: inherit; color: inherit; cursor: pointer; }
+.hidden { display: none !important; }
+
+#app {
+  position: fixed; inset: 0; overflow: hidden;
+  background:
+    radial-gradient(1200px 700px at 18% -10%, rgba(64,120,255,.28) 0%, rgba(64,120,255,0) 60%),
+    radial-gradient(900px 600px at 100% 110%, rgba(255,196,64,.16) 0%, rgba(255,196,64,0) 60%),
+    radial-gradient(600px 500px at 85% 8%, rgba(95,224,255,.16) 0%, rgba(95,224,255,0) 65%),
+    #070c24;
+}
+#app::before { /* 별 반짝 배경 */
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .55;
+  background-image:
+    radial-gradient(1.6px 1.6px at 12% 18%, #fff 50%, transparent 52%),
+    radial-gradient(1.3px 1.3px at 34% 8%, #ffe9a8 50%, transparent 52%),
+    radial-gradient(1.6px 1.6px at 58% 24%, #bfe9ff 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 76% 12%, #fff 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 90% 34%, #ffe9a8 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 8% 62%, #bfe9ff 50%, transparent 52%),
+    radial-gradient(1.4px 1.4px at 46% 76%, #fff 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 70% 88%, #ffe9a8 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 92% 72%, #fff 50%, transparent 52%),
+    radial-gradient(1.3px 1.3px at 24% 90%, #bfe9ff 50%, transparent 52%);
+}
+
+/* ════════════════ 시작 화면 ════════════════ */
+#start {
+  position: absolute; inset: 0; z-index: 30; overflow: auto;
+  display: flex;
+  padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom));
+}
+.start-card {
+  width: min(780px, 100%); position: relative; margin: auto; flex: none;
+  background: linear-gradient(170deg, rgba(20,30,78,.95), rgba(11,17,48,.96));
+  border: 1.5px solid rgba(255,214,100,.42); border-radius: 24px;
+  box-shadow: 0 18px 50px rgba(0,0,0,.55), 0 0 0 1px rgba(95,224,255,.12) inset;
+  padding: 18px 20px 16px;
+}
+.start-head { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+.start-titles { flex: 1; min-width: 0; }
+.start-titles h1 {
+  margin: 0; font-size: clamp(24px, 4.6vmin, 40px); line-height: 1.12; letter-spacing: -.5px;
+  background: linear-gradient(180deg, #fff8dc 10%, #ffd24d 62%, #ffab2e 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  text-shadow: 0 2px 0 rgba(0,0,0,.18); font-weight: 900;
+}
+.start-titles .sub { margin: 4px 0 0; color: #9fd4ff; font-size: clamp(12px, 1.9vmin, 15px); font-weight: 700; }
+.back-preview {
+  width: clamp(64px, 13vmin, 118px); aspect-ratio: 3 / 4; border-radius: 10px; display: block;
+  transform: rotate(4deg); border: 2px solid #ffd24d;
+  box-shadow: 0 8px 22px rgba(0,0,0,.55), 0 0 22px rgba(255,214,100,.28);
+  object-fit: cover; flex: none;
+}
+.opts { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.opt-row {
+  display: flex; align-items: center; gap: 10px;
+  background: rgba(8,13,38,.55); border: 1px solid rgba(120,160,255,.22); border-radius: 14px;
+  padding: 7px 10px;
+}
+.opt-label { flex: none; width: 92px; font-size: 13px; font-weight: 800; color: #bcd4ff; letter-spacing: -.2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.chip {
+  border: 1.5px solid rgba(130,170,255,.35); background: rgba(30,44,100,.72); color: #dbe8ff;
+  border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 800; line-height: 1;
+  transition: transform .08s, background .15s, border-color .15s, box-shadow .15s;
+  white-space: nowrap;
+}
+.chip small { font-size: 11px; font-weight: 700; opacity: .75; margin-left: 2px; }
+.chip:active { transform: scale(.95); }
+.chip.is-on {
+  background: linear-gradient(180deg, #ffe27a, #ffb52e); color: #3a2200;
+  border-color: #fff0b8; box-shadow: 0 0 0 2px rgba(255,214,100,.28), 0 3px 10px rgba(255,170,40,.35);
+}
+.best-line { margin: 10px 2px 0; text-align: center; font-size: 13px; font-weight: 800; color: #ffe08a; min-height: 18px; }
+.btn-start {
+  display: block; width: 100%; margin-top: 10px; padding: 14px 18px; border: 0; border-radius: 16px;
+  background: linear-gradient(180deg, #ffe27a 0%, #ffb52e 55%, #ff9421 100%);
+  color: #3a2200; font-size: clamp(19px, 3.2vmin, 24px); font-weight: 900; letter-spacing: -0.3px;
+  box-shadow: 0 6px 0 #b85f0c, 0 12px 26px rgba(255,150,30,.35);
+  transition: transform .08s, box-shadow .08s;
+}
+.btn-start:active { transform: translateY(3px); box-shadow: 0 3px 0 #b85f0c, 0 8px 16px rgba(255,150,30,.3); }
+.btn-start:disabled { opacity: .6; }
+.start-hint { margin: 8px 0 0; text-align: center; color: #8fa6d8; font-size: 12px; font-weight: 600; }
+
+/* ════════════════ 게임 화면 ════════════════ */
+#game { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; }
+#hud {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+  background: linear-gradient(180deg, rgba(10,16,48,.92), rgba(10,16,48,.68));
+  border-bottom: 1px solid rgba(120,160,255,.22);
+  position: relative; z-index: 15; min-height: 46px;
+}
+.hud-btn {
+  flex: none; width: 40px; height: 38px; border-radius: 12px; border: 1.5px solid rgba(140,175,255,.38);
+  background: rgba(28,42,96,.85); font-size: 17px; font-weight: 900; display: flex; align-items: center; justify-content: center;
+}
+.hud-btn:active { transform: scale(.94); }
+.hud-time { flex: 1 1 80px; min-width: 70px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+#timeText { font-size: clamp(14px, 2.4vmin, 20px); font-weight: 900; color: #cfeeff; letter-spacing: -.2px; line-height: 1; white-space: nowrap; }
+#timeBar { width: 100%; max-width: 300px; height: 8px; border-radius: 99px; background: rgba(120,160,255,.2); overflow: hidden; }
+#timeFill { display: block; height: 100%; width: 100%; border-radius: 99px; background: linear-gradient(90deg, #4fd8ff, #7bffb0); transition: width .12s linear; }
+#timeBar.inf #timeFill { background: rgba(120,170,255,.45); }
+#game.danger #timeText { color: #ff7a7a; }
+#game.danger #timeFill { background: linear-gradient(90deg, #ff5b5b, #ffb04d); }
+#game.danger #timeBar { animation: pulseBar .5s ease-in-out infinite alternate; }
+@keyframes pulseBar { from { box-shadow: 0 0 0 0 rgba(255,80,80,0); } to { box-shadow: 0 0 12px 2px rgba(255,90,90,.85); } }
+.hud-stats { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+.stat-pill {
+  display: inline-flex; align-items: center; gap: 3px; padding: 5px 9px; border-radius: 999px;
+  background: rgba(26,40,96,.85); border: 1px solid rgba(130,170,255,.3);
+  font-size: clamp(12px, 1.9vmin, 15px); font-weight: 900; white-space: nowrap; color: #eaf3ff;
+}
+#hudScore { color: #ffe07a; }
+#hudCombo { color: #ff9d5c; border-color: rgba(255,150,80,.5); background: rgba(90,36,10,.6); }
+#hudCombo.pulse { animation: comboPop .28s ease-out; }
+@keyframes comboPop { 0% { transform: scale(1.0); } 45% { transform: scale(1.28); } 100% { transform: scale(1.0); } }
+#hudTurn { display: none; padding: 5px 11px; border-radius: 999px; font-size: clamp(12px, 1.9vmin, 15px); font-weight: 900; border: 2px solid #5fe0ff; background: rgba(12,60,90,.75); color: #bff2ff; white-space: nowrap; }
+#game.two #hudTurn { display: inline-flex; align-items: center; gap: 3px; }
+#game.turn-p2 #hudTurn { border-color: #ffd24d; background: rgba(90,58,8,.75); color: #ffe9a8; }
+#game.turn-p1 #boardWrap { box-shadow: inset 0 0 0 3px rgba(95,224,255,.55); }
+#game.turn-p2 #boardWrap { box-shadow: inset 0 0 0 3px rgba(255,210,77,.6); }
+
+#boardWrap {
+  flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center;
+  padding: 4px 4px max(4px, env(safe-area-inset-bottom));
+  overflow: hidden;
+}
+#board {
+  --cw: 80px; --ch: 107px; --gap: 6px;
+  display: grid; justify-content: center; align-content: center;
+  gap: var(--gap);
+  grid-template-columns: repeat(8, var(--cw));
+  grid-auto-rows: var(--ch);
+}
+.card {
+  width: var(--cw); height: var(--ch); padding: 0; margin: 0; border: 0; background: none;
+  position: relative; perspective: 640px; border-radius: calc(var(--cw) * .1);
+  outline: none; touch-action: manipulation;
+}
+.card:focus-visible { box-shadow: 0 0 0 3px #7fe3ff; }
+.card-inner { position: absolute; inset: 0; transform-style: preserve-3d; -webkit-transform-style: preserve-3d;
+  transition: transform .34s cubic-bezier(.2,.75,.3,1); will-change: transform; }
+.card.up .card-inner { transform: rotateY(180deg); }
+.face {
+  position: absolute; inset: 0; border-radius: calc(var(--cw) * .1); overflow: hidden;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+.face.back {
+  background: #0d1740 url("assets/card_back.webp") center / cover no-repeat;
+  box-shadow: 0 2px 5px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,214,100,.4);
+}
+.face.front {
+  transform: rotateY(180deg);
+  background: linear-gradient(160deg, #fffdf4 0%, #fff2cb 100%);
+  box-shadow: 0 2px 5px rgba(0,0,0,.45), inset 0 0 0 2px #fff, inset 0 0 0 3.5px #e8b84a;
+}
+.face.front img { width: 90%; height: 90%; object-fit: contain; display: block; pointer-events: none; -webkit-user-drag: none; }
+.card:not(.up):not(.matched):active .card-inner { transform: scale(.95); }
+.card:not(.up):not(.matched):hover .face.back { filter: brightness(1.12); }
+.card.matched .face.front {
+  box-shadow: 0 0 0 2px #ffe066, 0 0 15px 3px rgba(255,214,80,.8), inset 0 0 0 3px #ffd84d;
+}
+.card.matched { cursor: default; }
+.card.matched .face.front::after {
+  content: ''; position: absolute; inset: -30%; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.95) 0%, rgba(255,224,102,.85) 26%, rgba(255,196,64,0) 62%);
+  animation: sparkle .62s ease-out forwards;
+}
+@keyframes sparkle { 0% { opacity: .95; transform: scale(.35) rotate(0deg); } 55% { opacity: .85; } 100% { opacity: 0; transform: scale(1.35) rotate(24deg); } }
+.card.wrong .card-inner { animation: wiggle .3s ease-in-out; }
+@keyframes wiggle { 0%,100% { margin-left: 0; } 25% { margin-left: -4px; } 75% { margin-left: 4px; } }
+
+#toast {
+  position: absolute; left: 50%; top: 58px; transform: translate(-50%, -8px) scale(.9);
+  z-index: 25; pointer-events: none; opacity: 0;
+  padding: 8px 18px; border-radius: 999px; font-weight: 900; font-size: clamp(14px, 2.3vmin, 18px);
+  color: #3a2200; background: linear-gradient(180deg, #fff3b0, #ffcf45);
+  border: 2px solid #fff8d8; box-shadow: 0 6px 20px rgba(255,180,40,.45);
+  transition: opacity .18s, transform .22s cubic-bezier(.2,1.4,.4,1); white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+#peekBanner {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.8);
+  z-index: 24; pointer-events: none; opacity: 0; transition: opacity .2s, transform .25s;
+  padding: 12px 26px; border-radius: 18px; font-size: clamp(22px, 5vmin, 40px); font-weight: 900;
+  color: #3a2200; background: linear-gradient(180deg, #fff3b0, #ffcf45);
+  border: 3px solid #fff8d8; box-shadow: 0 12px 36px rgba(0,0,0,.5);
+  white-space: nowrap;
+}
+#peekBanner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+/* ════════════════ 결과 화면 ════════════════ */
+.overlay {
+  position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+  padding: 14px; background: rgba(4,8,24,.72); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  animation: fadeIn .22s ease-out;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.res-card {
+  width: min(440px, 100%); max-height: 100%; overflow: auto; text-align: center;
+  background: linear-gradient(170deg, rgba(22,32,84,.98), rgba(12,18,52,.98));
+  border: 2px solid rgba(255,214,100,.55); border-radius: 24px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 40px rgba(255,200,80,.18);
+  padding: 18px 18px 16px; animation: popIn .3s cubic-bezier(.2,1.25,.4,1);
+}
+@keyframes popIn { from { transform: scale(.82); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.res-emoji { font-size: clamp(40px, 9vmin, 64px); line-height: 1.05; }
+#resTitle { margin: 4px 0 2px; font-size: clamp(22px, 4.6vmin, 32px); font-weight: 900; color: #ffe07a; letter-spacing: -.4px; }
+#resSub { margin: 0 0 10px; color: #a9c6f5; font-size: clamp(13px, 2.1vmin, 15px); font-weight: 700; }
+.res-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 10px 0 12px; }
+.res-stat { background: rgba(8,13,38,.6); border: 1px solid rgba(120,160,255,.25); border-radius: 12px; padding: 8px 6px; }
+.res-stat b { display: block; font-size: clamp(17px, 3vmin, 22px); font-weight: 900; color: #fff; line-height: 1.15; }
+.res-stat span { display: block; font-size: 11px; font-weight: 700; color: #8fa6d8; margin-top: 1px; }
+.res-stat.wide { grid-column: 1 / -1; }
+.res-btns { display: flex; gap: 8px; }
+.btn {
+  flex: 1; padding: 12px 10px; border-radius: 14px; border: 1.5px solid rgba(140,175,255,.42);
+  background: rgba(30,44,100,.85); font-size: clamp(14px, 2.4vmin, 17px); font-weight: 900;
+  transition: transform .08s;
+}
+.btn:active { transform: scale(.96); }
+.btn-primary {
+  border: 0; color: #3a2200; background: linear-gradient(180deg, #ffe27a 0%, #ffb52e 60%, #ff9421 100%);
+  box-shadow: 0 4px 0 #b85f0c;
+}
+
+/* ════════════════ 반응형 ════════════════ */
+@media (min-width: 780px) {
+  .opts { grid-template-columns: 1fr 1fr; }
+  .opt-row.full { grid-column: 1 / -1; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .start-card { padding: 10px 14px 10px; border-radius: 18px; }
+  .start-head { margin-bottom: 4px; gap: 8px; }
+  .back-preview { width: 54px; }
+  .start-titles .sub { margin-top: 0; font-size: 11px; }
+  .opts { grid-template-columns: 1fr 1fr; gap: 5px; }
+  .opt-row { padding: 4px 7px; gap: 6px; border-radius: 10px; }
+  .opt-label { width: 70px; font-size: 11px; }
+  .chip { padding: 5px 8px; font-size: 11.5px; }
+  .chip small { display: none; }
+  .best-line { margin-top: 4px; font-size: 11px; min-height: 14px; }
+  .btn-start { margin-top: 5px; padding: 8px 12px; font-size: 17px; border-radius: 12px; }
+  .start-hint { display: none; }
+  #hud { min-height: 38px; padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
+  .hud-btn { height: 32px; width: 36px; font-size: 15px; }
+}
+@media (max-width: 420px) {
+  .opt-label { width: 62px; font-size: 11.5px; }
+  .opt-row { gap: 6px; padding: 7px 7px; }
+  .chips { gap: 4px; }
+  .chip { padding: 6px 7px; font-size: 11.5px; }
+  .start-card { padding: 14px 13px 12px; border-radius: 20px; }
+  .hud-stats { gap: 4px; }
+  .stat-pill { padding: 4px 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-inner { transition-duration: .01s; }
+  #game.danger #timeBar, .card.matched .face.front::after { animation: none; }
+}
+</style>
+</head>
+<body>
+<div id="app" data-screen="start">
+
+  <!-- ═══════════ 시작 화면 ═══════════ -->
+  <section id="start" aria-label="게임 설정">
+    <div class="start-card">
+      <div class="start-head">
+        <div class="start-titles">
+          <h1>🃏 카드 짝맞추기</h1>
+          <p class="sub">40장 · 20쌍 — 같은 캐릭터 두 장을 찾아라!</p>
+        </div>
+        <img class="back-preview" id="backPreview" src="assets/card_back.webp" alt="카드 뒷면 — 안경 쓴 카툰 준영이" draggable="false">
+      </div>
+
+      <div class="opts" id="opts">
+        <div class="opt-row full">
+          <span class="opt-label">🃏 판 수</span>
+          <div class="chips" role="radiogroup" aria-label="판 수">
+            <button type="button" class="chip" data-group="pairs" data-val="6" role="radio" aria-checked="false">6쌍<small> 12장</small></button>
+            <button type="button" class="chip" data-group="pairs" data-val="10" role="radio" aria-checked="false">10쌍<small> 20장</small></button>
+            <button type="button" class="chip is-on" data-group="pairs" data-val="20" role="radio" aria-checked="true">20쌍<small> 40장</small></button>
+          </div>
+        </div>
+        <div class="opt-row full">
+          <span class="opt-label">⏱ 시간제한</span>
+          <div class="chips" role="radiogroup" aria-label="시간제한">
+            <button type="button" class="chip is-on" data-group="timeLimit" data-val="0" role="radio" aria-checked="true">무제한</button>
+            <button type="button" class="chip" data-group="timeLimit" data-val="60" role="radio" aria-checked="false">60초</button>
+            <button type="button" class="chip" data-group="timeLimit" data-val="90" role="radio" aria-checked="false">90초</button>
+            <button type="button" class="chip" data-group="timeLimit" data-val="120" role="radio" aria-checked="false">120초</button>
+            <button type="button" class="chip" data-group="timeLimit" data-val="180" role="radio" aria-checked="false">180초</button>
+          </div>
+        </div>
+        <div class="opt-row">
+          <span class="opt-label">🎨 짝 모드</span>
+          <div class="chips" role="radiogroup" aria-label="짝 모드">
+            <button type="button" class="chip is-on" data-group="mode" data-val="same" role="radio" aria-checked="true">같은 그림</button>
+            <button type="button" class="chip" data-group="mode" data-val="hand" role="radio" aria-checked="false">손그림↔일러스트</button>
+          </div>
+        </div>
+        <div class="opt-row">
+          <span class="opt-label">👥 인원</span>
+          <div class="chips" role="radiogroup" aria-label="인원">
+            <button type="button" class="chip is-on" data-group="players" data-val="1" role="radio" aria-checked="true">혼자서</button>
+            <button type="button" class="chip" data-group="players" data-val="2" role="radio" aria-checked="false">2인 대결</button>
+          </div>
+        </div>
+        <div class="opt-row">
+          <span class="opt-label">👀 미리보기</span>
+          <div class="chips" role="radiogroup" aria-label="시작할 때 잠깐 보기">
+            <button type="button" class="chip is-on" data-group="peek" data-val="1" role="radio" aria-checked="true">잠깐 보기 1.5초</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="best-line" id="bestLine"></div>
+      <button type="button" class="btn-start" id="btnStart">▶ 시작!</button>
+      <p class="start-hint">카드를 눌러 뒤집고, 같은 캐릭터 두 장을 맞추면 황금 반짝! ✨</p>
+    </div>
+  </section>
+
+  <!-- ═══════════ 게임 화면 ═══════════ -->
+  <section id="game" class="hidden" aria-label="게임 판">
+    <header id="hud">
+      <button type="button" class="hud-btn" id="btnBack" aria-label="설정으로 돌아가기">←</button>
+      <div class="hud-time">
+        <span id="timeText">∞</span>
+        <div id="timeBar"><i id="timeFill"></i></div>
+      </div>
+      <div class="hud-stats">
+        <span class="stat-pill" id="hudPairs" aria-label="맞춘 쌍">0/20</span>
+        <span class="stat-pill" id="hudScore" aria-label="점수">0점</span>
+        <span class="stat-pill hidden" id="hudCombo" aria-label="콤보">🔥 2</span>
+        <span id="hudTurn" aria-live="polite">🎨 P1</span>
+      </div>
+      <button type="button" class="hud-btn" id="btnMute" aria-label="소리 켜기/끄기">🔊</button>
+    </header>
+    <div id="boardWrap"><div id="board" role="grid" aria-label="카드 판"></div></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <div id="peekBanner" aria-hidden="true">👀 잠깐 보기!</div>
+  </section>
+
+  <!-- ═══════════ 결과 화면 ═══════════ -->
+  <div id="result" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="resTitle">
+    <div class="res-card">
+      <div class="res-emoji" id="resEmoji">🎉</div>
+      <h2 id="resTitle">모두 맞췄어요!</h2>
+      <p id="resSub"></p>
+      <div class="res-stats" id="resStats"></div>
+      <div class="res-btns">
+        <button type="button" class="btn btn-primary" id="btnAgain">🔄 다시 도전</button>
+        <button type="button" class="btn" id="btnToStart">⚙ 설정으로</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ──────────────────────────── 상수 · 캐릭터 ────────────────────────────
+  var SAVE_KEY = 'cardMatch40.v1';
+  var RATIO = 3 / 4;              // 카드 가로/세로 비 (card_back.webp 600×800)
+  var PEEK_MS = 1500;             // 잠깐 보기 1.5초
+  var MISS_MS = 700;              // 오답 → 다시 뒤집힘까지
+  var MATCH_DELAY_MS = 180;       // 정답 판정 딜레이
+  var TIME_STEP = 10;             // 경고 틱 구간 (초)
+
+  // 20종 캐릭터 — 앞쪽 6/10종이 6쌍·10쌍 판에도 등장 (다양하게 섞음)
+  var CHARS = [
+    { id: 'kkokko',         name: '꼬꼬' },
+    { id: 'panda',          name: '미니 판다' },
+    { id: 'crab',           name: '꽃게' },
+    { id: 'whale',          name: '아기 고래' },
+    { id: 'car_yellow',     name: '노란 터보 카' },
+    { id: 'android',        name: '사이버 안드로이드' },
+    { id: 'boss',           name: '핑크 뿔 괴물' },
+    { id: 'pacman',         name: '왕이빨 팩맨' },
+    { id: 'pig',            name: '핑크 돼지' },
+    { id: 'cow',            name: '젖소 건슬링어' },
+    { id: 'muscle_chicken', name: '갑옷 근육닭' },
+    { id: 'rabbit_mecha',   name: '토끼 메카' },
+    { id: 'titan',          name: '타이탄 메카' },
+    { id: 'tuna_robot',     name: '참치마요 로봇' },
+    { id: 'toilet',         name: '삼각김밥 변기' },
+    { id: 'puffer',         name: '복어' },
+    { id: 'rocket',         name: '불꽃 로켓' },
+    { id: 'zombie',         name: '초록 좀비' },
+    { id: 'car_yellow_up',  name: '터보 카 MAX' },
+    { id: 'car_red_boss',   name: '빨간 로켓 트럭' }
+  ];
+
+  function $(id) { return document.getElementById(id); }
+  function imgUrl(id, sketch) { return 'assets/cards/' + id + (sketch ? '_sk' : '') + '.webp'; }
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.round(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  // ──────────────────────────── 저장(localStorage) ────────────────────────────
+  function freshSave() { return { v: 1, best: 0, bestTime: null, plays: 0, wins: 0, muted: false }; }
+  function loadSave() {
+    var d = freshSave();
+    try {
+      var o = JSON.parse(window.localStorage.getItem(SAVE_KEY) || 'null');
+      if (o && typeof o === 'object') {
+        if (isFinite(o.best)) d.best = Math.max(0, Math.floor(Number(o.best)));
+        if (o.bestTime != null && isFinite(o.bestTime) && Number(o.bestTime) > 0) d.bestTime = Math.round(Number(o.bestTime) * 10) / 10;
+        if (isFinite(o.plays)) d.plays = Math.max(0, Math.floor(Number(o.plays)));
+        if (isFinite(o.wins)) d.wins = Math.max(0, Math.floor(Number(o.wins)));
+        d.muted = !!o.muted;
+      }
+    } catch (e) { /* 손상된 저장값은 기본값으로 */ }
+    return d;
+  }
+  function persist() {
+    try { window.localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* 무시 */ }
+  }
+  var save = loadSave();
+
+  // ──────────────────────────── 설정 ────────────────────────────
+  var cfg = { pairs: 20, timeLimit: 0, mode: 'same', players: 1, peek: true };
+
+  function syncChips() {
+    var chips = document.querySelectorAll('#opts .chip');
+    for (var i = 0; i < chips.length; i++) {
+      var b = chips[i], g = b.getAttribute('data-group'), v = b.getAttribute('data-val');
+      var on = (g === 'peek') ? cfg.peek : (String(cfg[g]) === v);
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+  }
+  function updateBestLine() {
+    var t = '';
+    if (save.best > 0) {
+      t = '🏆 최고 점수 ' + save.best + '점';
+      if (save.bestTime != null) t += ' · 20쌍 최단 완주 ' + save.bestTime.toFixed(1) + '초';
+    } else {
+      t = '🏆 아직 기록이 없어요 — 첫 한판 도전!';
+    }
+    $('bestLine').textContent = t;
+  }
+  function updateMuteBtn() {
+    var b = $('btnMute');
+    b.textContent = save.muted ? '🔇' : '🔊';
+    b.setAttribute('aria-label', save.muted ? '소리 켜기' : '소리 끄기');
+  }
+
+  // ──────────────────────────── Web Audio 효과음 ────────────────────────────
+  var actx = null;
+  function audio() {
+    if (save.muted) return null;
+    try {
+      if (!actx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        actx = new AC();
+      }
+      if (actx.state === 'suspended') { try { actx.resume(); } catch (e) {} }
+      return actx;
+    } catch (e) { return null; }
+  }
+  function beep(freq, t0, dur, type, vol, slideTo) {
+    var ctx = audio();
+    if (!ctx) return;
+    try {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      var t = ctx.currentTime + t0;
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(freq, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol || 0.12, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t); o.stop(t + dur + 0.04);
+    } catch (e) { /* 오디오 실패는 게임에 영향 없음 */ }
+  }
+  var sfx = {
+    ui:    function () { beep(720, 0, 0.045, 'sine', 0.06); },
+    flip:  function () { beep(520, 0, 0.07, 'triangle', 0.11, 330); },
+    match: function (combo) {
+      var k = Math.pow(1.06, Math.min(combo - 1, 10));
+      beep(660 * k, 0, 0.12, 'triangle', 0.17);
+      beep(990 * k, 0.085, 0.16, 'triangle', 0.17);
+      beep(1320 * k, 0.17, 0.2, 'sine', 0.11);
+    },
+    wrong: function () { beep(210, 0, 0.16, 'sawtooth', 0.08, 130); beep(150, 0.11, 0.17, 'sawtooth', 0.06, 85); },
+    tick:  function () { beep(1400, 0, 0.035, 'square', 0.06); },
+    win:   function () {
+      var notes = [523, 659, 784, 1047, 1319, 1568];
+      for (var i = 0; i < notes.length; i++) beep(notes[i], i * 0.11, 0.3, 'triangle', 0.15);
+      beep(2093, 0.68, 0.5, 'sine', 0.09);
+    },
+    timeup: function () {
+      var notes = [660, 520, 392, 262];
+      for (var i = 0; i < notes.length; i++) beep(notes[i], i * 0.16, 0.3, 'sawtooth', 0.09);
+    }
+  };
+
+  // ──────────────────────────── 이미지 프리로드 ────────────────────────────
+  var loaded = {};
+  function preload(urls) {
+    var jobs = [];
+    for (var i = 0; i < urls.length; i++) {
+      (function (u) {
+        if (loaded[u]) return;
+        jobs.push(new Promise(function (res) {
+          var im = new Image();
+          im.onload = function () { loaded[u] = true; res(); };
+          im.onerror = function () { loaded[u] = 'err'; res(); };
+          im.src = u;
+          if (im.decode) { im.decode().then(function () { loaded[u] = true; res(); }).catch(function () {}); }
+        }));
+      })(urls[i]);
+    }
+    return jobs.length ? Promise.all(jobs) : Promise.resolve();
+  }
+  function allUrls() {
+    var u = ['assets/card_back.webp'];
+    for (var i = 0; i < CHARS.length; i++) { u.push(imgUrl(CHARS[i].id, false)); u.push(imgUrl(CHARS[i].id, true)); }
+    return u;
+  }
+  preload(allUrls()); // 백그라운드 선로딩
+
+  // ──────────────────────────── 상태 ────────────────────────────
+  var G = null;        // 현재 게임
+  var gen = 0;         // 비동기(미리보기·판정) 취소 토큰
+  var rafId = 0;
+  var toastTimer = 0;
+  var resolveTimer = 0;
+  var screen = 'start';
+
+  function currentChars() { return CHARS.slice(0, cfg.pairs); }
+
+  function shuffled(list) {
+    for (var i = list.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = list[i]; list[i] = list[j]; list[j] = t;
+    }
+    return list;
+  }
+
+  function buildDeck() {
+    var cs = currentChars(), cards = [];
+    for (var i = 0; i < cs.length; i++) {
+      var c = cs[i];
+      cards.push({ charId: c.id, name: c.name, img: imgUrl(c.id, false) });
+      cards.push({ charId: c.id, name: c.name, img: imgUrl(c.id, cfg.mode === 'hand') });
+    }
+    return shuffled(cards);
+  }
+
+  function layoutCols(pairs, portrait) {
+    if (pairs === 20) return portrait ? [5, 8] : [8, 5];
+    if (pairs === 10) return portrait ? [4, 5] : [5, 4];
+    return portrait ? [3, 4] : [4, 3];
+  }
+
+  function layoutBoard() {
+    if (!G) return;
+    var wrap = $('boardWrap'), board = $('board');
+    var W = wrap.clientWidth, H = wrap.clientHeight;
+    if (W < 20 || H < 20) return;
+    var portrait = window.innerHeight > window.innerWidth;
+    var dims = layoutCols(G.pairs, portrait), cols = dims[0], rows = dims[1];
+    var gap = Math.max(3, Math.min(9, Math.floor(Math.min(W / cols, H / rows) * 0.075)));
+    var availW = W - gap * (cols - 1) - 8;
+    var availH = H - gap * (rows - 1) - 8;
+    var cw = availW / cols, ch = availH / rows;
+    if (cw / ch > RATIO) cw = ch * RATIO; else ch = cw / RATIO;
+    cw = Math.max(20, Math.floor(cw));
+    ch = Math.max(26, Math.floor(cw / RATIO));
+    board.style.setProperty('--cw', cw + 'px');
+    board.style.setProperty('--ch', ch + 'px');
+    board.style.setProperty('--gap', gap + 'px');
+    board.style.gridTemplateColumns = 'repeat(' + cols + ', ' + cw + 'px)';
+    board.style.gridAutoRows = ch + 'px';
+    board.dataset.cols = String(cols);
+    board.dataset.rows = String(rows);
+    board.dataset.cw = String(cw);
+    board.dataset.ch = String(ch);
+    board.dataset.orient = portrait ? 'portrait' : 'landscape';
+    G.cols = cols; G.rows = rows;
+  }
+
+  function cardEl(i) { return $('board').children[i]; }
+
+  function renderBoard() {
+    var board = $('board');
+    board.innerHTML = '';
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < G.deck.length; i++) {
+      var c = G.deck[i];
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'card';
+      b.dataset.i = String(i);
+      b.setAttribute('aria-label', '카드 ' + (i + 1));
+      var inner = document.createElement('div'); inner.className = 'card-inner';
+      var back = document.createElement('div'); back.className = 'face back';
+      var front = document.createElement('div'); front.className = 'face front';
+      var im = document.createElement('img');
+      im.src = c.img; im.alt = ''; im.draggable = false; im.setAttribute('data-char', c.charId);
+      front.appendChild(im);
+      inner.appendChild(back); inner.appendChild(front);
+      b.appendChild(inner);
+      frag.appendChild(b);
+    }
+    board.appendChild(frag);
+    layoutBoard();
+  }
+
+  function showScreen(name) {
+    screen = name;
+    $('app').setAttribute('data-screen', name);
+    $('start').classList.toggle('hidden', name !== 'start');
+    $('game').classList.toggle('hidden', name !== 'game');
+    $('result').classList.toggle('hidden', name !== 'result');
+  }
+
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1100);
+  }
+
+  // ──────────────────────────── HUD ────────────────────────────
+  function updateHud() {
+    if (!G) return;
+    $('hudPairs').textContent = G.matched + '/' + G.pairs;
+    $('hudScore').textContent = G.score + '점';
+    var combo = $('hudCombo');
+    if (G.combo >= 2) {
+      combo.classList.remove('hidden');
+      combo.textContent = '🔥 ' + G.combo;
+    } else {
+      combo.classList.add('hidden');
+    }
+    var g = $('game');
+    g.classList.toggle('two', G.players === 2);
+    g.classList.toggle('turn-p1', G.players === 2 && G.turn === 0);
+    g.classList.toggle('turn-p2', G.players === 2 && G.turn === 1);
+    $('hudTurn').textContent = G.turn === 0 ? '🎨 P1' : '⚽ P2';
+    $('hudTurn').setAttribute('aria-label', (G.turn === 0 ? 'P1' : 'P2') + ' 차례');
+  }
+
+  function updateTimerUi() {
+    if (!G) return;
+    var g = $('game'), text = $('timeText'), bar = $('timeBar'), fill = $('timeFill');
+    if (G.timeLimit <= 0) {
+      text.textContent = '∞ 무제한';
+      bar.classList.add('inf');
+      fill.style.width = '100%';
+      g.classList.remove('danger');
+      return;
+    }
+    bar.classList.remove('inf');
+    var left = Math.max(0, G.tLeft);
+    var sec = Math.ceil(left / 1000);
+    text.textContent = '⏱ ' + sec + '초';
+    fill.style.width = Math.max(0, Math.min(100, (left / G.tLimitMs) * 100)) + '%';
+    var danger = sec <= TIME_STEP;
+    g.classList.toggle('danger', danger);
+    if (sec !== G.lastTickSec) {
+      G.lastTickSec = sec;
+      if (danger && sec > 0) sfx.tick();
+    }
+  }
+
+  // ──────────────────────────── 게임 시작 ────────────────────────────
+  function clearTimers() {
+    cancelAnimationFrame(rafId);
+    clearTimeout(resolveTimer);
+    clearTimeout(toastTimer);
+    $('toast').classList.remove('show');
+    $('peekBanner').classList.remove('show');
+    var g = $('game');
+    g.classList.remove('danger', 'two', 'turn-p1', 'turn-p2');
+  }
+
+  function startGame() {
+    var myGen = ++gen;
+    clearTimers();
+    var urls = ['assets/card_back.webp'];
+    var cs = currentChars();
+    for (var i = 0; i < cs.length; i++) {
+      urls.push(imgUrl(cs[i].id, false));
+      if (cfg.mode === 'hand') urls.push(imgUrl(cs[i].id, true));
+    }
+    var btn = $('btnStart');
+    btn.disabled = true;
+    preload(urls).then(function () {
+      if (myGen !== gen) return;
+      btn.disabled = false;
+      try { audio(); } catch (e) {}   // 사용자 제스처에서 오디오 잠금 해제
+      launchGame(myGen);
+    });
+  }
+
+  function launchGame(myGen) {
+    var peekOn = !!cfg.peek;
+    G = {
+      pairs: cfg.pairs, timeLimit: cfg.timeLimit, mode: cfg.mode, players: cfg.players,
+      deck: buildDeck(),
+      phase: 'peek', lock: true, first: null, pendingPair: false,
+      moves: 0, flips: 0, matched: 0, combo: 0, maxCombo: 0, score: 0,
+      turn: 0, pScore: [0, 0], pPairs: [0, 0],
+      tStart: 0, tLimitMs: cfg.timeLimit * 1000, tLeft: cfg.timeLimit * 1000,
+      lastTickSec: -1, elapsed: 0, cols: 0, rows: 0
+    };
+    showScreen('game');
+    renderBoard();
+    updateHud();
+    updateTimerUi();
+
+    if (peekOn) {
+      var cards = $('board').children;
+      for (var i = 0; i < cards.length; i++) cards[i].classList.add('up');
+      $('peekBanner').classList.add('show');
+      setTimeout(function () {
+        if (myGen !== gen || !G || G.phase !== 'peek') return;
+        $('peekBanner').classList.remove('show');
+        for (var j = 0; j < cards.length; j++) cards[j].classList.remove('up');
+        setTimeout(function () {
+          if (myGen !== gen || !G || G.phase !== 'peek') return;
+          beginPlay();
+        }, 360);
+      }, PEEK_MS);
+    } else {
+      beginPlay();
+    }
+  }
+
+  function beginPlay() {
+    if (!G) return;
+    G.phase = 'play';
+    G.lock = false;
+    G.tStart = performance.now();
+    if (G.timeLimit > 0) {
+      G.tLeft = G.tLimitMs;
+      G.lastTickSec = -1;
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(timerLoop);
+    }
+    updateTimerUi();
+    updateHud();
+  }
+
+  function timerLoop() {
+    if (!G || G.phase !== 'play') return;
+    if (G.pendingPair || G.matched >= G.pairs) return;   // 두 장 판정 중에는 시간초과를 잠시 멈춤
+    var elapsed = performance.now() - G.tStart;
+    G.tLeft = Math.max(0, G.tLimitMs - elapsed);
+    updateTimerUi();
+    if (G.tLeft <= 0) { onTimeOver(); return; }
+    rafId = requestAnimationFrame(timerLoop);
+  }
+
+  // ──────────────────────────── 카드 뒤집기 ────────────────────────────
+  // 두 장 판정(정답 180ms·오답 700ms)이 끝난 뒤 시간제한 타이머 재개 (이미 시간이 지났으면 타임오버)
+  function resumeClock() {
+    if (!G || G.phase !== 'play' || G.timeLimit <= 0 || G.matched >= G.pairs) return;
+    G.tLeft = Math.max(0, G.tLimitMs - (performance.now() - G.tStart));
+    updateTimerUi();
+    if (G.tLeft <= 0) { onTimeOver(); return; }
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(timerLoop);
+  }
+  function onCardClick(i) {
+    if (!G || G.phase !== 'play' || G.lock) return;
+    if (i < 0 || i >= G.deck.length) return;
+    var c = G.deck[i];
+    if (c.matched || c.faceUp) return;
+    c.faceUp = true;
+    G.flips++;
+    var el = cardEl(i);
+    el.classList.add('up');
+    el.setAttribute('aria-label', '카드 ' + (i + 1) + ' — ' + c.name);
+    sfx.flip();
+
+    if (G.first === null) { G.first = i; return; }
+
+    var a = G.first, b = i;
+    G.first = null;
+    G.moves++;
+    G.lock = true;                       // 두 장 판정 중 세 번째 카드 클릭 잠금
+    G.pendingPair = true;                // 판정 중에는 타임아웃 판정을 잠시 보류
+    cancelAnimationFrame(rafId);
+    if (G.deck[a].charId === G.deck[b].charId) {
+      var myGen = gen;
+      resolveTimer = setTimeout(function () {
+        if (myGen !== gen || !G || G.phase !== 'play') return;
+        resolveMatch(a, b);
+      }, MATCH_DELAY_MS);
+    } else {
+      resolveTimer = setTimeout(function () {
+        if (!G || G.phase !== 'play') return;
+        resolveMiss(a, b);
+      }, MISS_MS);
+    }
+  }
+
+  function resolveMatch(a, b) {
+    var name = G.deck[a].name;
+    G.combo++;
+    if (G.combo > G.maxCombo) G.maxCombo = G.combo;
+    var gain = 100 + Math.min(G.combo - 1, 10) * 25;
+    G.score += gain;
+    if (G.players === 2) { G.pScore[G.turn] += gain; G.pPairs[G.turn]++; }
+    G.matched++;
+    var idxs = [a, b], els = [cardEl(a), cardEl(b)];
+    for (var k = 0; k < 2; k++) {
+      G.deck[idxs[k]].matched = true;
+      els[k].classList.add('matched');
+      els[k].classList.remove('wrong');
+      els[k].setAttribute('aria-label', '카드 ' + (idxs[k] + 1) + ' — ' + name + ' (맞춤)');
+    }
+    sfx.match(G.combo);
+    toast(name + ' 짝! +' + gain + (G.combo >= 2 ? ' 🔥 ' + G.combo + '콤보' : '') + (G.players === 2 ? ' · 한 번 더!' : ''));
+    var comboPill = $('hudCombo');
+    comboPill.classList.remove('pulse'); void comboPill.offsetWidth; comboPill.classList.add('pulse');
+    updateHud();
+    if (G.matched >= G.pairs) {
+      var myGen = gen;
+      resolveTimer = setTimeout(function () {
+        if (myGen !== gen || !G || G.phase !== 'play') return;
+        winGame();
+      }, 420);
+      return;
+    }
+    // 맞추면 같은 사람이 한 번 더 (2인도 턴 유지)
+    G.pendingPair = false;
+    G.lock = false;
+    resumeClock();
+  }
+
+  function resolveMiss(a, b) {
+    G.deck[a].faceUp = false;
+    G.deck[b].faceUp = false;
+    var ea = cardEl(a), eb = cardEl(b);
+    var pair = [ea, eb];
+    for (var k = 0; k < 2; k++) {
+      var el = pair[k];
+      el.classList.remove('up');
+      el.setAttribute('aria-label', '카드 ' + (Number(el.dataset.i) + 1));
+      el.classList.add('wrong');
+    }
+    setTimeout(function () {
+      ea.classList.remove('wrong');
+      eb.classList.remove('wrong');
+    }, 320);
+    sfx.wrong();
+    G.combo = 0;
+    G.first = null;
+    G.pendingPair = false;
+    if (G.players === 2) G.turn = 1 - G.turn;
+    G.lock = false;
+    updateHud();
+    resumeClock();
+  }
+
+  // ──────────────────────────── 승리 · 타임오버 ────────────────────────────
+  function winGame() {
+    if (!G) return;
+    G.phase = 'over';
+    G.lock = true;
+    cancelAnimationFrame(rafId);
+    var elapsed = (performance.now() - G.tStart) / 1000;
+    G.elapsed = elapsed;
+    sfx.win();
+
+    var newBest = false, newTime = false;
+    if (G.score > save.best) { save.best = G.score; newBest = true; }
+    if (G.pairs === 20 && (save.bestTime === null || elapsed < save.bestTime)) {
+      save.bestTime = Math.round(elapsed * 10) / 10; newTime = true;
+    }
+    save.plays++; save.wins++;
+    persist();
+    showResult('win', { elapsed: elapsed, newBest: newBest, newTime: newTime });
+  }
+
+  function onTimeOver() {
+    if (!G || G.phase !== 'play' || G.pendingPair) return;
+    G.phase = 'over';
+    G.lock = true;
+    cancelAnimationFrame(rafId);
+    G.elapsed = G.timeLimit;
+    G.tLeft = 0;
+    updateTimerUi();
+    sfx.timeup();
+    save.plays++;
+    persist();
+    showResult('timeover', { elapsed: G.timeLimit, newBest: false, newTime: false });
+  }
+
+  function statHtml(val, label, wide) {
+    return '<div class="res-stat' + (wide ? ' wide' : '') + '"><b>' + val + '</b><span>' + label + '</span></div>';
+  }
+
+  function showResult(kind, info) {
+    var emoji = $('resEmoji'), title = $('resTitle'), sub = $('resSub'), stats = $('resStats');
+    var two = G.players === 2;
+    if (kind === 'win') {
+      emoji.textContent = two ? '🏆' : '🎉';
+      if (two) {
+        var w = G.pPairs[0] === G.pPairs[1] ? -1 : (G.pPairs[0] > G.pPairs[1] ? 0 : 1);
+        title.textContent = w < 0 ? '무승부!' : (w === 0 ? '🎨 P1 승리!' : '⚽ P2 승리!');
+        sub.textContent = '🎨 P1 ' + G.pPairs[0] + '쌍 · ⚽ P2 ' + G.pPairs[1] + '쌍';
+        stats.innerHTML =
+          statHtml(G.pScore[0] + '점', '🎨 P1 점수') +
+          statHtml(G.pScore[1] + '점', '⚽ P2 점수') +
+          statHtml(fmtTime(info.elapsed), '걸린 시간') +
+          statHtml(G.maxCombo + '콤보', '최고 콤보');
+      } else {
+        title.textContent = '모두 맞췄어요!';
+        var s = G.pairs + '쌍 완주 · ' + fmtTime(info.elapsed);
+        if (info.newBest) s = '🏆 신기록! ' + s;
+        sub.textContent = s;
+        stats.innerHTML =
+          statHtml(G.score + '점', (info.newBest ? '🏆 ' : '') + '점수') +
+          statHtml(fmtTime(info.elapsed), '걸린 시간') +
+          statHtml(G.maxCombo + '콤보', '최고 콤보') +
+          statHtml(G.flips + '번', '뒤집은 횟수');
+      }
+    } else {
+      emoji.textContent = '⏰';
+      title.textContent = '타임오버!';
+      if (two) {
+        var w2 = G.pPairs[0] === G.pPairs[1] ? -1 : (G.pPairs[0] > G.pPairs[1] ? 0 : 1);
+        sub.textContent = (w2 < 0 ? '무승부! ' : (w2 === 0 ? '🎨 P1 승리! ' : '⚽ P2 승리! ')) + 'P1 ' + G.pPairs[0] + '쌍 · P2 ' + G.pPairs[1] + '쌍';
+        stats.innerHTML =
+          statHtml(G.pPairs[0] + ' / ' + G.pairs, '🎨 P1 맞춘 쌍') +
+          statHtml(G.pPairs[1] + ' / ' + G.pairs, '⚽ P2 맞춘 쌍') +
+          statHtml(G.pScore[0] + '점 · ' + G.pScore[1] + '점', 'P1 · P2 점수', true);
+      } else {
+        sub.textContent = G.timeLimit + '초가 다 지났어요 · ' + G.pairs + '쌍 중 ' + G.matched + '쌍!';
+        stats.innerHTML =
+          statHtml(G.matched + ' / ' + G.pairs, '맞춘 쌍') +
+          statHtml(G.score + '점', '점수') +
+          statHtml(G.maxCombo + '콤보', '최고 콤보') +
+          statHtml(G.flips + '번', '뒤집은 횟수');
+      }
+    }
+    updateBestLine();
+    showScreen('result');
+  }
+
+  // ──────────────────────────── 화면 전환 ────────────────────────────
+  function goStart() {
+    gen++;
+    clearTimers();
+    cancelAnimationFrame(rafId);
+    G = null;
+    updateBestLine();
+    showScreen('start');
+  }
+
+  // ──────────────────────────── 이벤트 연결 ────────────────────────────
+  $('opts').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('.chip') : null;
+    if (!b) return;
+    var g = b.getAttribute('data-group'), v = b.getAttribute('data-val');
+    if (g === 'peek') cfg.peek = !cfg.peek;
+    else if (g === 'mode') cfg.mode = v;
+    else cfg[g] = Number(v);
+    sfx.ui();
+    syncChips();
+  });
+
+  $('btnStart').addEventListener('click', function () { sfx.ui(); startGame(); });
+  $('btnBack').addEventListener('click', function () { sfx.ui(); goStart(); });
+  $('btnAgain').addEventListener('click', function () { sfx.ui(); startGame(); });
+  $('btnToStart').addEventListener('click', function () { sfx.ui(); goStart(); });
+  $('btnMute').addEventListener('click', function () {
+    save.muted = !save.muted;
+    persist();
+    updateMuteBtn();
+    if (!save.muted) { audio(); sfx.ui(); }
+  });
+
+  $('board').addEventListener('click', function (e) {
+    var card = e.target.closest ? e.target.closest('.card') : null;
+    if (!card) return;
+    onCardClick(Number(card.dataset.i));
+  });
+
+  window.addEventListener('resize', layoutBoard);
+  window.addEventListener('orientationchange', function () { setTimeout(layoutBoard, 120); });
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(function () { layoutBoard(); }).observe($('boardWrap')); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && G && G.phase === 'play' && G.timeLimit > 0 && !G.pendingPair && G.matched < G.pairs) {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(timerLoop);
+    }
+  });
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && screen === 'game') { goStart(); }
+  });
+
+  // ──────────────────────────── 초기화 ────────────────────────────
+  syncChips();
+  updateBestLine();
+  updateMuteBtn();
+  showScreen('start');
+
+  // ──────────────────────────── 검증용 훅 (README 참고) ────────────────────────────
+  window.CM40 = {
+    version: '1.0',
+    SAVE_KEY: SAVE_KEY,
+    CHARS: CHARS,
+    cfg: function () { return JSON.parse(JSON.stringify(cfg)); },
+    setConfig: function (o) {
+      if (!o) return;
+      if (o.pairs != null) cfg.pairs = Number(o.pairs);
+      if (o.timeLimit != null) cfg.timeLimit = Number(o.timeLimit);
+      if (o.mode != null) cfg.mode = String(o.mode);
+      if (o.players != null) cfg.players = Number(o.players);
+      if (o.peek != null) cfg.peek = !!o.peek;
+      syncChips();
+      return JSON.parse(JSON.stringify(cfg));
+    },
+    start: function () { startGame(); },
+    click: function (i) { onCardClick(i); },
+    state: function () {
+      if (!G) return { screen: screen, phase: 'none', cfg: JSON.parse(JSON.stringify(cfg)) };
+      var board = $('board');
+      return {
+        screen: screen, phase: G.phase, lock: G.lock, first: G.first, pendingPair: G.pendingPair,
+        pairs: G.pairs, timeLimit: G.timeLimit, mode: G.mode, players: G.players,
+        matched: G.matched, moves: G.moves, flips: G.flips,
+        combo: G.combo, maxCombo: G.maxCombo, score: G.score,
+        turn: G.turn, pScore: G.pScore.slice(), pPairs: G.pPairs.slice(),
+        tLeft: G.tLeft, elapsed: G.elapsed || 0,
+        cols: G.cols, rows: G.rows,
+        cw: Number(board.dataset.cw), ch: Number(board.dataset.ch), orient: board.dataset.orient,
+        deck: G.deck.map(function (c) { return { charId: c.charId, name: c.name, img: c.img, faceUp: !!c.faceUp, matched: !!c.matched }; })
+      };
+    },
+    save: function () { return JSON.parse(JSON.stringify(save)); },
+    /** 테스트 전용: 남은 시간을 ms로 당김(타임오버 검증) */
+    testSetRemaining: function (ms) {
+      if (G && G.phase === 'play' && G.timeLimit > 0) G.tStart = performance.now() - (G.tLimitMs - ms);
+    }
+  };
+})();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # 🕹️ 준영이 오락실 (junyoung_arcade)
 
-준영이(초4)의 손그림 캐릭터로 만든 **가족 게임 모음 아케이드 포털 v1.4 — 1~8호 게임 전부 원터치 플레이**.
+준영이(초4)의 손그림 캐릭터로 만든 **가족 게임 모음 아케이드 포털 v1.5 — 1~9호 게임 전부 원터치 플레이**.
 `한판(hanpan.quickgames.workers.dev)`의 따뜻한 노란색 아케이드 감성을 오마주해 **100% 자체 제작**한 정적 웹앱입니다. (외부 라이브러리·CDN·폰트 없음)
 
 - **라이브:** https://coffee9room-hue.github.io/hans/junyoung_arcade/
@@ -11,7 +11,8 @@
 - **5호** [준영이 올스타즈 배틀](../allstars_battle/) — `https://coffee9room-hue.github.io/hans/allstars_battle/` · 배지 `2인 대전`
 - **6호** [종이 로켓 1945](../paper_rocket_1945/) — `https://coffee9room-hue.github.io/hans/paper_rocket_1945/` · 배지 `비행기 슈팅` · `paperRocket1945.v1`
 - **7호** [터보 옐로우 vs 로켓 레드](../turbo_yellow_car/) — `https://coffee9room-hue.github.io/hans/turbo_yellow_car/` · 배지 `추격 슈팅` · `turboYellowCar.v1` (✂️ 손그림 ↔ 🎨 일러스트 전환)
-- **8호** [사이버 아레나](../cyber_arena/) — `https://coffee9room-hue.github.io/hans/cyber_arena/` · 배지 `3D 배틀로얄` · `cyberArena.v1` (오늘의 게임 · Three.js 3D · TPS↔FPS 바이저 · 전용 수노 BGM)
+- **8호** [사이버 아레나](../cyber_arena/) — `https://coffee9room-hue.github.io/hans/cyber_arena/` · 배지 `3D 배틀로얄` · `cyberArena.v1` (Three.js 3D · TPS↔FPS 바이저 · 전용 수노 BGM)
+- **9호** [카드 짝맞추기 40장](../card_match_40/) — `https://coffee9room-hue.github.io/hans/card_match_40/` · 배지 `카드 짝맞추기` · `cardMatch40.v1` (오늘의 게임 · 20종 캐릭터 40장 · 손그림↔일러스트 · 2인 대결 · 시간제한)
 
 ## 구성 파일
 
@@ -20,9 +21,9 @@
 | `index.html` | 포털 화면 (헤더 · 오늘의 게임 · 최고점 보드 · 최근 플레이 · 모든 게임 · 모달 · 토스트) |
 | `style.css` | 노란색(`#FFD84D`~`#FFE066`) 테마, 굵은 다크 브라운 테두리(`#3A2610`), 카드·배지·모달 스타일 |
 | `app.js` | `games.json` 로드·렌더, 즐겨찾기/검색/필터, 최고점 연동, 최근 플레이, 공유, PWA 설치 안내 |
-| `games.json` | **게임 목록 데이터** — 1~8호 8개 게임 모두 `status: "live"` |
+| `games.json` | **게임 목록 데이터** — 1~9호 9개 게임 모두 `status: "live"` |
 | `manifest.webmanifest` | PWA 매니페스트 (`준영이 오락실`, standalone, `#FFD84D`) |
-| `sw.js` | 서비스 워커 — **네트워크 우선**(늘 최신), 오프라인일 때만 캐시로 표시. 캐시 `junyoung-arcade-v7` |
+| `sw.js` | 서비스 워커 — **네트워크 우선**(늘 최신), 오프라인일 때만 캐시로 표시. 캐시 `junyoung-arcade-v9` |
 | `assets/thumb_chicken.webp` · `.png` | 1호 표지 일러스트 (640×640) — `downloads/junyoung_arcade/thumb_chicken_hero.png`에서 생성 |
 | `assets/thumb_muscle_chicken.webp` · `.png` | 2호 표지 일러스트 (640×640) — `downloads/junyoung_arcade/thumb_muscle_chicken.png`(1024)에서 리사이즈·최적화 |
 | `assets/thumb_paper_defense.webp` · `.png` | 3호 표지 일러스트 (640×640) — `downloads/junyoung_arcade/thumb_paper_defense.png`(1024)에서 리사이즈·최적화 |
@@ -31,6 +32,7 @@
 | `assets/thumb_paper_rocket_v32.webp` | 6호 표지 일러스트 — `downloads/junyoung_arcade/thumb_paper_rocket_v32.png`에서 생성 |
 | `assets/thumb_turbo_yellow.webp` | 7호 표지 일러스트 (960×540) — `downloads/junyoung_arcade/thumb_turbo_yellow.png`(960×540)에서 생성 |
 | `assets/thumb_cyber_arena.webp` | 8호 표지 일러스트 (960×540) — `downloads/junyoung_arcade/thumb_cyber_arena.png`(960×540, 카툰 안경+헬멧 시안)에서 생성 |
+| `assets/thumb_card_match_40.webp` | 9호 표지 일러스트 (960×540) — `downloads/junyoung_arcade/thumb_card_match_40.png`(960×540, 카드 뒷면 카툰 준영+캐릭터 카드)에서 생성 |
 | `assets/icon-192.png` · `icon-512.png` | PWA 앱 아이콘 (1호 표지 일러스트) |
 | `assets/icon-maskable-512.png` | maskable 아이콘 (가장자리 흐린 배경 + 가운데 78% 일러스트) |
 | `assets/apple-touch-icon.png` · `favicon-32.png` | iOS 홈 화면 아이콘 · 파비콘 |
@@ -42,17 +44,22 @@
 
 1. **헤더** — 타이틀 `준영이 오락실` / 부제 `준영이(초4) 손그림으로 만든 가족 게임 모음`, `공유하기`(Web Share → 안 되면 링크 복사), `홈 화면에 추가`(PWA 설치 프롬프트 + 안드로이드·아이폰 단계별 안내 모달).
 2. **상단 하이라이트 바 (2열, 모바일 1열)**
-   - `오늘의 게임`: `games.json`의 `today: true` 게임(1호 꼬꼬 대파 히어로) 표지·설명·`▶ 한판 하기` 바로가기·내 최고점.
+   - `오늘의 게임`: `games.json`의 `today: true` 게임(9호 카드 짝맞추기 40장) 표지·설명·`▶ 한판 하기` 바로가기·내 최고점.
    - `내 최고점 보드`: 가족 닉네임 전환(🎨 준영 · ⚽ 준희 · 🪄 아빠 · 🌸 엄마) + 선택한 사람의 최고점 + 가족 순위 4줄.
      게임 본체의 `localStorage` 최고점을 같은 주소(`github.io`)에서 바로 읽어와 자동 반영합니다.
 3. **최근 플레이** — 게임을 연 순서대로 가로 스크롤 칩(최대 8개). 기록이 없으면 첫 한판 안내 칩.
-4. **모든 게임 그리드** — 모바일 2열 · 태블릿 3열 · PC 4열. **4장 모두 LIVE 카드**(`한판 4개 · 준비 중 0개`):
+4. **모든 게임 그리드** — 모바일 2열 · 태블릿 3열 · PC 4열. **9장 모두 LIVE 카드**(`한판 9개 · 준비 중 0개`):
    | 번호 | 제목 | 배지 | 카드 설명 | 카드 아래 한 줄 |
    |---|---|---|---|---|
    | 1호 | 꼬꼬 대파 히어로 | `NEW` | 준영이가 그린 닭 캐릭터가 주인공! … | 표지 일러스트 · 게임 속은 준영이 진짜 손그림! |
    | 2호 | 1000톤 근육 닭 케틀벨 팡팡! | `리듬 액션` | 1000톤 케틀벨 타이밍 강타! 프라이팬은 피해! | 표지 일러스트 · 게임 속은 준영이 진짜 손그림! |
    | 3호 | 종이왕국 디펜스 | `디펜스` | 괴물들을 막고 아빠 손가락 "딱!"으로 꽃·하트 정화! | 표지 일러스트 · 게임 속은 종이 컷아웃 스타일! |
    | 4호 | 고래 파도 점프 | `점프 러너` | 2단 물대포 점프 & 무지개 조개 거대 파도 돌진! | 표지 일러스트 · 게임 속은 스케치북 파스텔 바다! |
+   | 5호 | 준영이 올스타즈 배틀 | `2인 대전` | 9명 전원 필살기·공격 포즈! … | 온라인 2인 대전(PeerJS) · 공격 포즈 9종 완비! |
+   | 6호 | 종이 로켓 1945 | `비행기 슈팅` | 3탄 보스 러시 · 보스 필살기 포즈 전환 · … | v3.2 · 수노 BGM · 듀얼 스킨 · 3탄 보스 러시! |
+   | 7호 | 터보 옐로우 vs 로켓 레드 | `추격 슈팅` | 🔨 망치로 총 달린 터보 카 변신! … | 준영이 손그림 ↔ 카툰 일러스트 실시간 전환 · 수노 BGM! |
+   | 8호 | 사이버 아레나 | `3D 배틀로얄` | 헬멧 쓰고 네온 도심으로! … | 3D WebGL(Three.js) · v2.0 고퀄 카툰 빌보드 · TPS↔FPS 바이저 · 전용 수노 BGM! |
+   | 9호 | 카드 짝맞추기 40장 | `카드 짝맞추기` | 20종 캐릭터 40장! 같은 그림·손그림↔일러스트·2인 대결·시간제한까지! | 20종 캐릭터 40장 · 손그림↔일러스트 · 2인 대결 · 시간제한 · 최고점 기록! |
    - 카드를 누르면 `../<게임 폴더>/` 로 이동(최근 플레이·플레이어 기록), 오른쪽 위 `☆/★` 즐겨찾기.
    - `status: "coming_soon"` 슬롯이 다시 생기면 예전처럼 `COMING SOON` 카드 + *"준영이가 다음 캐릭터 그림을 그려 주면 여기에 바로 추가돼요!"* 모달로 보입니다(5호 자리 대비 코드 유지).
 5. **즐겨찾기 `☆/★` · `전체 / ★ 즐겨찾기` 필터 · 검색바** — 모두 `localStorage['junyoungArcade.v1']`에 영구 저장.
