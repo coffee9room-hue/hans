@@ -1150,6 +1150,14 @@ function muzzleWorld() {
   const pv = turretPivotLocal(), BL = 0.36 * CW_UP;
   return { x: P.x + pv.px + P.turretDir * BL, y: GROUND - P.y + pv.py };
 }
+function subGunMuzzleWorld() {
+  // 실측 좌표: 원본 스프라이트(car_yellow_up)의 아래 고정 기관총 총구는 왼쪽(←)을 향함
+  // illust: fx=0.26, fy=0.19 -> (px - 0.24*CW, bottom - 0.58*CW)
+  // sketch: fx=0.28, fy=0.21 -> (px - 0.22*CW, bottom - 0.56*CW)
+  const fx = S.skin === 'sketch' ? -0.22 : -0.24;
+  const fy = S.skin === 'sketch' ? -0.56 : -0.58;
+  return { x: P.x + fx * CW_UP, y: GROUND - P.y + fy * CW_UP };
+}
 function doFire() {
   const dir = P.turretDir;
   const m = muzzleWorld();
@@ -1160,23 +1168,26 @@ function doFire() {
   const shot = (off, dmg, kind, size) => {
     bullets.push({ x: m.x + perpX * off, y: m.y + perpY * off, vx: ax * 1280, vy: ay * 1280, dmg: dmg, kind: kind, r: size, life: 1.5, dir: dir, hitCd: 0 });
   };
+  const fireSubGun = (cnt) => {
+    // 그림 속 아래 총구는 항상 왼쪽(←) 고정 — 왼쪽 하늘/뒤쪽 드론이 있으면 자동 조준!
+    const sm = subGunMuzzleWorld();
+    const stg = findAimTarget(-1, sm.x, sm.y);
+    let sx = -1, sy = 0;
+    if (stg) { const dx = stg.x - sm.x, dy = stg.y - sm.y, L = Math.hypot(dx, dy) || 1; sx = dx / L; sy = dy / L; }
+    for (let i = 0; i < cnt; i++) {
+      bullets.push({ x: sm.x, y: sm.y + (i - (cnt - 1) / 2) * 11, vx: sx * 1240, vy: sy * 1240, dmg: 1, kind: 'gold', r: 8, life: 1.5, dir: -1, hitCd: 0 });
+    }
+    particles.push({ kind: 'spark', x: sm.x - 10, y: sm.y, vx: -150, vy: rand(-35, 35), life: 0.13, max: 0.13, c: '#fff7cc', sz: 9, g: 0 });
+    particles.push({ kind: 'spark', x: sm.x - 6, y: sm.y, vx: -80, vy: rand(-60, 60), life: 0.10, max: 0.10, c: '#ff9f43', sz: 7, g: 0 });
+  };
   if (P.upgrade === 1) shot(0, 1, 'gold', 9);
   else if (P.upgrade === 2) {
     shot(-12, 1, 'gold', 9); shot(12, 1, 'gold', 9);
-    // 2번 쌍포 화력: 바로 밑 보조 기관총에서도 동시 발사!
-    const subX = P.x + (S.skin === 'sketch' ? -0.14 : -0.11) * CW_UP + dir * 0.16 * CW_UP;
-    const subY = GROUND - P.y - 0.56 * CW_UP;
-    bullets.push({ x: subX, y: subY, vx: ax * 1340, vy: ay * 1340, dmg: 1, kind: 'gold', r: 8, life: 1.5, dir: dir, hitCd: 0 });
-    particles.push({ kind: 'spark', x: subX + dir * 10, y: subY, vx: dir * 140, vy: rand(-40, 40), life: 0.12, max: 0.12, c: '#fff7cc', sz: 7, g: 0 });
+    fireSubGun(1);
   }
   else {
     shot(0, 2, 'bolt', 15); shot(-15, 1, 'gold', 9); shot(15, 1, 'gold', 9);
-    // Lv.3 MAX 쌍포: 아래 보조 기관총에서도 빠른 연발 2탄!
-    const subX = P.x + (S.skin === 'sketch' ? -0.14 : -0.11) * CW_UP + dir * 0.16 * CW_UP;
-    const subY = GROUND - P.y - 0.56 * CW_UP;
-    bullets.push({ x: subX, y: subY, vx: ax * 1380, vy: ay * 1380, dmg: 1, kind: 'gold', r: 9, life: 1.5, dir: dir, hitCd: 0 });
-    bullets.push({ x: subX, y: subY + 12, vx: ax * 1320, vy: ay * 1320, dmg: 1, kind: 'gold', r: 7, life: 1.5, dir: dir, hitCd: 0 });
-    particles.push({ kind: 'spark', x: subX + dir * 10, y: subY + 4, vx: dir * 160, vy: rand(-40, 40), life: 0.14, max: 0.14, c: '#ffd23e', sz: 9, g: 0 });
+    fireSubGun(2);
   }
   P.flashMuzzle = 0.1;
   P.shots++;
@@ -2752,20 +2763,7 @@ function drawClashStreams(cx, cy) {
     }
     ctx.restore();
   }
-  // 2번 쌍포 화력: 포 바로 밑 보조 기관총에서도 2번째 빔이 중앙 충돌점으로 합류!
-  if (P.upgrade >= 2) {
-    const sy0 = cy + 48;
-    const sx0 = P.x + 112;
-    const spts = jagPoints(sx0, sy0, cx, cy, 9, 20);
-    ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(255,190,60,0.42)'; ctx.lineWidth = 28;
-    ctx.beginPath(); ctx.moveTo(spts[0][0], spts[0][1]); for (let i = 1; i < spts.length; i++) ctx.lineTo(spts[i][0], spts[i][1]); ctx.stroke();
-    ctx.strokeStyle = '#ff9f43'; ctx.lineWidth = 12;
-    ctx.beginPath(); ctx.moveTo(spts[0][0], spts[0][1]); for (let i = 1; i < spts.length; i++) ctx.lineTo(spts[i][0], spts[i][1]); ctx.stroke();
-    ctx.strokeStyle = '#fffde8'; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(spts[0][0], spts[0][1]); for (let i = 1; i < spts.length; i++) ctx.lineTo(spts[i][0], spts[i][1]); ctx.stroke();
-    ctx.restore();
-  }
+  // (v2.5) 그림 속 아래 총구는 왼쪽(←)을 향하므로 앞쪽 억지 2번째 빔 제거 — 위 큰 포탑에서만 정면 충돌!
   // 줄기를 타고 날아가는 탄들
   const t = S.t;
   for (let side = 0; side < 2; side++) {
