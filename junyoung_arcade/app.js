@@ -27,7 +27,7 @@
       character: '닭 캐릭터, 대파, 닭 모양 알 총, 벌, 핑크 슬라임',
       tags: ['닭', '슈팅', '대파', '근육 닭', '준영이 손그림'],
       meta: ['1호 게임', '혼자서 놀기'],
-      addedAt: '2027-01-02', today: true, scoreKey: 'chickenEggHero.v1'
+      addedAt: '2027-01-02', today: false, scoreKey: 'chickenEggHero.v1'
     },
     {
       id: 'muscle_chicken_slam', no: 2, status: 'live', badge: '리듬 액션',
@@ -70,6 +70,20 @@
       tags: ['고래', '점프 러너', '물대포', '무지개 조개', '파도', '바다', '물고기'],
       meta: ['4호 게임', '혼자서 놀기'],
       addedAt: '2027-01-02', today: false, scoreKey: 'whaleJump.v1'
+    },
+    {
+      id: 'allstars_battle', no: 5, status: 'live', badge: '2인 대전',
+      title: '준영이 올스타즈 배틀',
+      tagline: '9명 전원 필살기·공격 포즈! 기 모으면 진짜 스케치 변신 + 폰 2인 대전!',
+      description: '준영이가 그린 9명이 총출동! 평상시는 일러스트, 공격할 땐 팔 뻗는 전용 액션 포즈, 기 모을 땐 진짜 스케치 손그림으로 변신해요. 각자 폰으로 4자리 방 번호만 넣으면 온라인 2인 대전도 바로 가능!',
+      note: '온라인 2인 대전(PeerJS) · 공격 포즈 9종 완비!',
+      url: '../allstars_battle/',
+      thumb: 'assets/thumb_allstars_battle.webp',
+      thumbAlt: '꼬꼬, 갑옷 근육닭, 참치마요 로봇이 네온 링에서 격돌하는 올스타즈 배틀 표지 일러스트',
+      character: '꼬꼬, 갑옷 근육닭, 토끼 메카, 타이탄 메카, 참치마요 로봇, 삼각김밥 변기, 젖소 건슬링어, 핑크 돼지, 미니 판다',
+      tags: ['대전', '격투', '2인용', '온라인', '9명', '스케치 변신', '준영이 손그림'],
+      meta: ['5호 게임', '혼자 / 2인 온라인'],
+      addedAt: '2027-01-02', today: true, scoreKey: ''
     }
   ];
 
