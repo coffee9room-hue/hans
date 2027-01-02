@@ -15,6 +15,7 @@
 | `app.js` | `games.json` 로드·렌더, 즐겨찾기/검색/필터, 최고점 연동, 최근 플레이, 공유, PWA 설치 안내 |
 | `games.json` | **게임 목록 데이터** — 새 게임은 여기에 항목만 추가하면 바로 늘어납니다 |
 | `manifest.webmanifest` | PWA 매니페스트 (`준영이 오락실`, standalone, `#FFD84D`) |
+| `sw.js` | 서비스 워커 — **네트워크 우선**(늘 최신), 오프라인일 때만 캐시로 표시. 크롬 설치 가능(PWA) 조건 충족 |
 | `assets/thumb_chicken.webp` · `.png` | 1호 게임 표지 일러스트(640×640). 하이브리드 표지 — `downloads/junyoung_arcade/thumb_chicken_hero.png`에서 생성 |
 | `assets/icon-192.png` · `icon-512.png` | PWA 앱 아이콘 (같은 표지 일러스트) |
 | `assets/icon-maskable-512.png` | maskable 아이콘 (가장자리 흐린 배경 + 가운데 78% 일러스트) |
@@ -30,7 +31,7 @@
 3. **최근 플레이** — 게임을 연 순서대로 가로 스크롤 칩(최대 8개). 기록이 없으면 첫 한판 안내 칩.
 4. **모든 게임 그리드** — 모바일 2열 · 태블릿 3열 · PC 4열. 1호 게임 LIVE 카드(`NEW`, 표지, `표지 일러스트 · 게임 속은 준영이 진짜 손그림!`) + 준비중 슬롯 3칸(`COMING SOON`, 탭하면 *"준영이가 다음 캐릭터 그림을 그려 주면 여기에 바로 추가돼요!"* 모달).
 5. **즐겨찾기 `☆/★` · `전체 / ★ 즐겨찾기` 필터 · 검색바** — 모두 `localStorage['junyoungArcade.v1']`에 영구 저장.
-6. **PWA** — `manifest.webmanifest` + 192/512/maskable 아이콘 + `apple-touch-icon`.
+6. **PWA** — `manifest.webmanifest` + 192/512/maskable 아이콘 + `apple-touch-icon` + 서비스 워커(`sw.js`, 네트워크 우선). 크롬 `설치` 배너(가능한 기기) 또는 메뉴의 `홈 화면에 추가`로 앱처럼 열립니다.
 
 ## 새 게임 추가하는 법
 
@@ -71,7 +72,7 @@
 
 ## 검증 (2027-01-02 · Playwright Chromium)
 
-- **222/222 PASS** — 데스크톱 `1280×800` + 모바일 `390×844`(터치, DPR 2) 두 뷰포트.
+- **227/227 PASS** — 데스크톱 `1280×800` + 모바일 `390×844`(터치, DPR 2) 두 뷰포트.
 - 가로 넘침 0 (desktop/mobile `scrollWidth == innerWidth`), 콘솔 오류 0, 페이지 오류 0, 실패 요청 0.
 - HTTP 200: `index.html`, `games.json`, `manifest.webmanifest`, `style.css`, `app.js`, `thumb_chicken.webp/.png`, `icon-192/512/maskable`, `apple-touch-icon`, `favicon-32`.
 - 그리드 열 수: desktop 4열 · mobile 2열. 모든 `img`에 `alt` 속성.
@@ -80,6 +81,7 @@
 - 준비중 모달(제목·본문·알겠어요·Esc·Enter 열기·배경 클릭 닫기·포커스·배경 스크롤 잠금), 설치 안내 모달(안드로이드·아이폰 각 3단계).
 - 공유하기 → 클립보드에 포털 주소 복사 + 토스트.
 - 닉네임 전환·저장 유지, 게임 최고점(1,234) 자동 표시, 게임에 다녀오면 `아빠` 명의로 2,500점 승격 + 최근 플레이 칩 등록, 새로고침 후 유지.
+- 서비스 워커 활성(scope `/junyoung_arcade/`), 페이지 제어 확인, **오프라인 재접속에도 캐시로 포털 열림 + 저장 기록 유지**.
 - 스크린샷: `downloads/junyoung_arcade/preview_desktop.png` · `preview_mobile.png`.
 
 ## 참고
