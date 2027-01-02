@@ -13,6 +13,7 @@ const VW = 1280, VH = 720;
 const TAU = Math.PI * 2;
 const FONT = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic","Jua","sans-serif"';
 const SAVE_KEY = 'muscleChickenSlam.v1';
+const SKIN_KEY = 'muscleChickenSlam.skin';   // 'illust' | 'hand'
 
 const HERO_X = 640, HERO_FEET = 590, HERO_H = 212;
 const HERO_W = HERO_H * 412 / 640;
@@ -385,7 +386,7 @@ function buildTitleBg() {
 }
 let titleBg = null;
 
-// ---------------------------------------------------------------- 이미지 로드
+// ---------------------------------------------------------------- 이미지 로드 · 스킨(✨ 일러스트 ↔ 🎨 손그림)
 function loadImage(src) {
   return new Promise((resolve) => {
     const im = new Image();
@@ -394,18 +395,50 @@ function loadImage(src) {
     im.src = src;
   });
 }
+const SKIN_ORDER = ['illust', 'hand'];
+const SKIN_DEFS = {
+  illust: { label: '✨ 일러스트', hero: 'assets/muscle_hero_illust.png', kettle: 'assets/kettlebell_illust.png' },
+  hand: { label: '🎨 손그림', hero: 'assets/muscle_hero.png', kettle: 'assets/kettlebell.png' }
+};
+const IMG_CACHE = { illust: {}, hand: {} };
+let skinPref = 'illust';
+function skinHas(skin) {
+  const c = IMG_CACHE[skin];
+  return !!(c && c.hero && c.kettle);
+}
+// pref: 사용자가 고른 스킨. 일러스트 이미지가 없으면 손그림으로 안전하게 대체한다.
+function applySkin(pref, save) {
+  skinPref = (pref === 'hand') ? 'hand' : 'illust';
+  S.skin = (skinPref === 'illust' && skinHas('illust')) ? 'illust' : 'hand';
+  const c = IMG_CACHE[S.skin];
+  IMG.hero = c.hero || null; IMG.kettle = c.kettle || null;
+  if (save) Store.set(SKIN_KEY, skinPref);
+}
+function toggleSkin() {
+  applySkin(skinPref === 'illust' ? 'hand' : 'illust', true);
+  Sound.click();
+}
+function imgAspect(im, fb) {
+  return (im && im.naturalWidth && im.naturalHeight) ? im.naturalWidth / im.naturalHeight : fb;
+}
 async function loadAssets() {
   const res = await Promise.all([
-    loadImage('assets/muscle_hero.png'),
-    loadImage('assets/kettlebell.png'),
+    loadImage(SKIN_DEFS.hand.hero),
+    loadImage(SKIN_DEFS.hand.kettle),
+    loadImage(SKIN_DEFS.illust.hero),
+    loadImage(SKIN_DEFS.illust.kettle),
     loadImage('assets/thumb_muscle_chicken.png')
   ]);
-  IMG.hero = res[0]; IMG.kettle = res[1]; IMG.thumb = res[2];
-  return [!!IMG.hero, !!IMG.kettle, !!IMG.thumb];
+  IMG_CACHE.hand.hero = res[0]; IMG_CACHE.hand.kettle = res[1];
+  IMG_CACHE.illust.hero = res[2]; IMG_CACHE.illust.kettle = res[3];
+  IMG.thumb = res[4];
+  applySkin(Store.get(SKIN_KEY, 'illust'), false);   // 저장된 스킨 복원(기본값 ✨ 일러스트)
+  return [!!res[0], !!res[1], !!res[4]];
 }
 // ---------------------------------------------------------------- 게임 상태
 const S = {
   ready: false, loadError: false, state: 'title',
+  skin: 'illust',            // 현재 적용 중인 스킨(illus | hand) — 기본값 ✨ 일러스트
   time: 0, t: 0,
   score: 0, best: 0, newBest: false, muted: false,
   combo: 0, maxCombo: 0, comboTimer: 0,
@@ -446,6 +479,7 @@ const UI = {
 };
 const PAUSE_BTN = { x: 1170, y: 44, r: 24 };
 const MUTE_BTN = { x: 1230, y: 44, r: 24 };
+const SKIN_BTN = { x: 1004, y: 24, w: 132, h: 40 };   // 우상단 스킨 전환(✨ 일러스트 ↔ 🎨 손그림)
 function inRect(lx, ly, r) { return lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h; }
 function inCircle(lx, ly, b) { const dx = lx - b.x, dy = ly - b.y; return dx * dx + dy * dy <= b.r * b.r; }
 
@@ -854,6 +888,7 @@ function onPointerDown(ev) {
   const p = toLogical(ev.clientX, ev.clientY);
 
   if (S.state === 'title') {
+    if (inRect(p.x, p.y, SKIN_BTN)) { toggleSkin(); return; }
     if (inRect(p.x, p.y, UI.titleStart)) { Sound.click(); startGame(); return; }
     if (inRect(p.x, p.y, UI.titleArcade)) { goArcade(); return; }
     return;
@@ -864,6 +899,7 @@ function onPointerDown(ev) {
     return;
   }
   if (S.state === 'paused') {
+    if (inRect(p.x, p.y, SKIN_BTN)) { toggleSkin(); return; }
     if (inCircle(p.x, p.y, PAUSE_BTN)) { togglePause(); return; }
     if (inCircle(p.x, p.y, MUTE_BTN)) { toggleMute(); return; }
     if (inRect(p.x, p.y, UI.pauseResume)) { togglePause(); return; }
@@ -872,6 +908,7 @@ function onPointerDown(ev) {
     return;
   }
   if (S.state !== 'playing') return;
+  if (inRect(p.x, p.y, SKIN_BTN)) { toggleSkin(); return; }
   if (inCircle(p.x, p.y, PAUSE_BTN)) { togglePause(); return; }
   if (inCircle(p.x, p.y, MUTE_BTN)) { toggleMute(); return; }
 
@@ -1217,11 +1254,11 @@ function drawTitle() {
   ctx.restore();
 
   // 준영이 손그림 스티커 (하이브리드 연결)
-  const hh = 156, hw = hh * 412 / 640, hx = 648, hy = 694;
+  const hh = 156, hw = hh * imgAspect(IMG.hero, 412 / 640), hx = 648, hy = 694;
   drawShadow(hx, hy, 56, 12);
   if (IMG.hero) { ctx.save(); ctx.filter = 'drop-shadow(0 4px 4px rgba(70,35,0,.45))'; ctx.drawImage(IMG.hero, hx - hw / 2, hy - hh, hw, hh); ctx.restore(); }
   else drawHeroFallback(hx - hw / 2, hy - hh, hw, hh);
-  const kh = 118 + Math.sin(S.time * 2.2 + 1) * 6, kw = kh * 253 / 330;
+  const kh = 118 + Math.sin(S.time * 2.2 + 1) * 6, kw = kh * imgAspect(IMG.kettle, 253 / 330);
   ctx.save(); ctx.translate(1192, 640); ctx.rotate(Math.sin(S.time * 1.7) * 0.08);
   if (IMG.kettle) { ctx.save(); ctx.filter = 'drop-shadow(0 4px 4px rgba(70,35,0,.45))'; ctx.drawImage(IMG.kettle, -kw / 2, -kh / 2, kw, kh); ctx.restore(); }
   else drawKettleFallback(kw, kh);
@@ -1229,6 +1266,8 @@ function drawTitle() {
 
   // 아래쪽 안내
   outText(ctx, '폰은 가로로 들면 더 시원해요!', 944, 672, 18, '#5a3412', null, 0, 'center', 800);
+
+  drawSkinBtn();
 }
 
 function drawHeroFallback(x, y, w, h) {
@@ -1525,7 +1564,7 @@ function drawHero() {
   ctx.save();
   if (blink) ctx.globalAlpha = 0.42;
   ctx.save(); ctx.translate(hx, feet); ctx.rotate(tilt); ctx.translate(-hx, -feet);
-  if (IMG.hero) { ctx.save(); ctx.filter = 'drop-shadow(0 4px 4px rgba(70,35,0,.5))'; ctx.drawImage(IMG.hero, hx - HERO_W / 2, feet - HERO_H + bob, HERO_W, HERO_H); ctx.restore(); }
+  if (IMG.hero) { ctx.save(); ctx.filter = 'drop-shadow(0 4px 4px rgba(70,35,0,.5))'; const hw = HERO_H * imgAspect(IMG.hero, 412 / 640); ctx.drawImage(IMG.hero, hx - hw / 2, feet - HERO_H + bob, hw, HERO_H); ctx.restore(); }
   else drawHeroFallback(hx - HERO_W / 2, feet - HERO_H + bob, HERO_W, HERO_H);
   ctx.restore();
   drawHeroKettle(hx, feet, p);
@@ -1556,7 +1595,7 @@ function drawHeroKettle(hx, feet, dashP) {
   drawKettleAt(hx + 88, feet - 120 + Math.sin(S.time * 3.2 + 1) * 8, 1, Math.sin(S.time * 2.4) * 0.06);
 }
 function drawKettleAt(kx, ky, ks, krot) {
-  const kh = 86 * ks, kw = 86 * 253 / 330 * ks;
+  const kh = 86 * ks, kw = 86 * imgAspect(IMG.kettle, 253 / 330) * ks;
   ctx.save(); ctx.translate(kx, ky); ctx.rotate(krot);
   if (IMG.kettle) { ctx.save(); ctx.filter = 'drop-shadow(0 4px 4px rgba(70,35,0,.5))'; ctx.drawImage(IMG.kettle, -kw / 2, -kh / 2, kw, kh); ctx.restore(); }
   else drawKettleFallback(kw, kh);
@@ -1661,9 +1700,23 @@ function drawHUD() {
   drawButton(UI.slam, { grad: ready ? ['#ffe95a', '#ff9a1f'] : ['#ffb43c', '#ff7a1f'], lw: 6, radius: 28, scale: sc, label: ready ? '★ 황금 충격파! ★' : '1000톤 쾅!', size: ready ? 35 : 40, col: '#ffffff', textStroke: '#7a2c00', textLw: 9, sub: ready ? '피버 MAX 폭발!!' : 'Space / 가운데 터치', subCol: 'rgba(255,255,255,.92)', subSize: 13 });
   if (cd > 0) { rrect(ctx, UI.slam.x, UI.slam.y, UI.slam.w, UI.slam.h, 28); ctx.fillStyle = 'rgba(40,20,0,' + (0.32 * cd) + ')'; ctx.fill(); }
 
-  // 우상단 일시정지·음소거
+  // 우상단 일시정지·음소거·스킨 전환
   drawIconButton(PAUSE_BTN, 'pause', S.state === 'paused');
   drawIconButton(MUTE_BTN, 'mute', S.muted);
+  drawSkinBtn();
+}
+function drawSkinBtn() {
+  const b = SKIN_BTN;
+  const ill = (S.skin === 'illust');
+  const label = ill ? '✨ 일러스트' : '🎨 손그림';
+  ctx.save();
+  ctx.shadowColor = 'rgba(60,25,0,.3)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+  rrect(ctx, b.x, b.y, b.w, b.h, b.h / 2);
+  ctx.fillStyle = ill ? '#fff9e8' : '#4a3320'; ctx.fill();
+  ctx.restore();
+  rrect(ctx, b.x, b.y, b.w, b.h, b.h / 2);
+  ctx.lineWidth = 4; ctx.strokeStyle = ill ? '#3a2610' : '#ffe9b0'; ctx.stroke();
+  outText(ctx, label, b.x + b.w / 2, b.y + b.h / 2 + 1, 20, ill ? '#4a2b0c' : '#fff3cf', null, 0, 'center', 800);
 }
 function drawIconButton(b, kind, active) {
   ctx.save();
@@ -1781,9 +1834,13 @@ async function init() {
 
 // ---------------------------------------------------------------- 디버그/테스트 API
 window.__game = {
-  version: '1.0.0',
+  version: '1.1.0',
   get ready() { return S.ready; },
   get state() { return S.state; },
+  get skin() { return S.skin; },
+  get skinPref() { return skinPref; },
+  setSkin(p) { applySkin(p, true); return S.skin; },
+  toggleSkin,
   S, Sound,
   get enemies() { return enemies; },
   get boss() { return S.boss; },

@@ -14,6 +14,7 @@ const GROUND_Y = 600;                // 땅 표면 y
 const GRAVITY = 2300;
 const MAX_STAGE = 3;
 const SAVE_KEY = 'chickenEggHero.v1';
+const SKIN_KEY = 'chickenEggHero.skin';   // 'illust' | 'hand'
 const FONT = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic","Jua","sans-serif"';
 const TAU = Math.PI * 2;
 
@@ -214,21 +215,65 @@ const Sound = {
   firework() { this.noise({ f0: 1800, f1: 200, dur: 0.35, vol: 0.12, q: 0.6 }); this.tone({ freq: 700, to: 120, dur: 0.3, type: 'triangle', vol: 0.07 }); }
 };
 
-// ---------------------------------------------------------------- 이미지
+// ---------------------------------------------------------------- 이미지 · 스킨(✨ 일러스트 ↔ 🎨 손그림)
+// IMG는 "현재 적용 중인 스킨"의 활성 이미지 4종을 가리킨다. 스킨을 바꾸면 4종이 한 번에 교체된다.
 const IMG = { hero: null, gun: null, muscle: null, kettle: null };
-const ASSET_LIST = [
-  ['hero', 'assets/hero.png'],
-  ['gun', 'assets/gun.png'],
-  ['muscle', 'assets/muscle_hero.png'],
-  ['kettle', 'assets/kettlebell.png']
-];
+const SKIN_ORDER = ['illust', 'hand'];
+const SKIN_DEFS = {
+  illust: {
+    label: '✨ 일러스트',
+    hero: { src: 'assets/hero_illust.png', anchorX: 0.555 },            // 발 중심(스프라이트 폭 대비)
+    gun: { src: 'assets/gun_illust.png', gripX: 0.24, gripY: 0.66, muzzleX: 0.955 },
+    muscle: { src: 'assets/muscle_hero_illust.png' },
+    kettle: { src: 'assets/kettlebell_illust.png' }
+  },
+  hand: {
+    label: '🎨 손그림',
+    hero: { src: 'assets/hero.png', anchorX: 0.5 },
+    gun: { src: 'assets/gun.png', gripX: GUN_GRIP_X, gripY: GUN_GRIP_Y, muzzleX: GUN_MUZZLE_X },
+    muscle: { src: 'assets/muscle_hero.png' },
+    kettle: { src: 'assets/kettlebell.png' }
+  }
+};
+const IMG_CACHE = { illust: {}, hand: {} };
+let skinPref = 'illust';
+
 function loadAssets() {
-  return Promise.all(ASSET_LIST.map(([key, src]) => new Promise((resolve) => {
-    const im = new Image();
-    im.onload = () => { IMG[key] = im; resolve(true); };
-    im.onerror = () => { IMG[key] = null; resolve(false); };
-    im.src = src;
-  })));
+  const jobs = [];
+  for (const skin of SKIN_ORDER) {
+    for (const key of ['hero', 'gun', 'muscle', 'kettle']) {
+      jobs.push(new Promise((resolve) => {
+        const im = new Image();
+        im.onload = () => { IMG_CACHE[skin][key] = im; resolve({ skin, key, ok: true }); };
+        im.onerror = () => { IMG_CACHE[skin][key] = null; resolve({ skin, key, ok: false }); };
+        im.src = SKIN_DEFS[skin][key].src;
+      }));
+    }
+  }
+  return Promise.all(jobs);
+}
+function skinHas(skin) {
+  const c = IMG_CACHE[skin];
+  return !!(c && c.hero && c.gun && c.muscle && c.kettle);
+}
+// pref: 사용자가 고른 스킨. 일러스트 이미지가 없으면 손그림으로 안전하게 대체한다.
+function applySkin(pref, save) {
+  skinPref = (pref === 'hand') ? 'hand' : 'illust';
+  S.skin = (skinPref === 'illust' && skinHas('illust')) ? 'illust' : 'hand';
+  const c = IMG_CACHE[S.skin];
+  IMG.hero = c.hero || null; IMG.gun = c.gun || null; IMG.muscle = c.muscle || null; IMG.kettle = c.kettle || null;
+  if (save) Store.set(SKIN_KEY, skinPref);
+}
+function toggleSkin() {
+  applySkin(skinPref === 'illust' ? 'hand' : 'illust', true);
+  Sound.tone({ freq: 660, to: 990, dur: 0.09, type: 'triangle', vol: 0.1 });
+}
+function imgAspect(im, fb) {
+  return (im && im.naturalWidth && im.naturalHeight) ? im.naturalWidth / im.naturalHeight : fb;
+}
+function heroAnchorX() {
+  const d = SKIN_DEFS[S.skin] || SKIN_DEFS.hand;
+  return d.hero.anchorX;
 }
 
 // ---------------------------------------------------------------- 풀(고정 크기)
@@ -301,6 +346,7 @@ const S = {
   clearT: 0, overT: 0, fwT: 0,
   showTouch: false,
   muted: false,
+  skin: 'illust',            // 현재 적용 중인 스킨(illus | hand) — 기본값 ✨ 일러스트
   buttons: [],               // 이번 프레임 클릭 가능한 UI 영역 {id,x,y,w,h,r?}
   viewScale: 1,
   titleCam: 0,
@@ -1066,6 +1112,7 @@ function uiButtonAt(lx, ly) {
 
 function doUiAction(id) {
   if (id === 'mute') toggleMute();
+  else if (id === 'skin') toggleSkin();
   else if (id === 'pause') togglePause();
   else if (id === 'start' || id === 'restart') { startGame(); }
   else if (id === 'resume') { togglePause(); }
@@ -1137,7 +1184,9 @@ function muzzlePos() {
   const rot = -P.recoil * 0.12;
   const gx = GUN_GRIP_LOCAL.x - P.recoil * 10;
   const gy = GUN_GRIP_LOCAL.y - P.recoil * 2;
-  const len = (GUN_MUZZLE_X - GUN_GRIP_X) * GUN_GW;   // 그립→총구 거리(스프라이트 비율)
+  const gd = SKIN_DEFS[S.skin].gun;
+  const gW = GUN_GH * imgAspect(IMG.gun, 324 / 300);
+  const len = (gd.muzzleX - gd.gripX) * gW;           // 그립→총구 거리(현재 스킨 스프라이트 비율)
   const mx = gx + Math.cos(rot) * len;
   const my = gy + Math.sin(rot) * len;
   return { x: P.x + P.facing * mx, y: P.y + my };
@@ -1949,11 +1998,26 @@ function drawGunLocal(c) {
   const rot = -P.recoil * 0.12;
   const gx = GUN_GRIP_LOCAL.x - P.recoil * 10;
   const gy = GUN_GRIP_LOCAL.y - P.recoil * 2;
+  const gd = SKIN_DEFS[S.skin].gun;
+  const gH = GUN_GH, gW = gH * imgAspect(IMG.gun, 324 / 300);
   c.save();
   c.translate(gx, gy);
   c.rotate(rot);
-  c.drawImage(IMG.gun, -GUN_GRIP_X * GUN_GW, -GUN_GRIP_Y * GUN_GH, GUN_GW, GUN_GH);
+  c.drawImage(IMG.gun, -gd.gripX * gW, -gd.gripY * gH, gW, gH);
   c.restore();
+}
+// 현재 스킨 스프라이트를 원본 비율 그대로(발 중심 앵커) 그린다.
+function drawHeroSprite(c) {
+  if (!IMG.hero) return false;
+  const w = HERO_H * imgAspect(IMG.hero, 456 / 480);
+  c.drawImage(IMG.hero, -heroAnchorX() * w, -HERO_H, w, HERO_H);
+  return true;
+}
+function drawMuscleSprite(c) {
+  if (!IMG.muscle) return false;
+  const w = MUSCLE_H * imgAspect(IMG.muscle, 488 / 760);
+  c.drawImage(IMG.muscle, -w / 2, -MUSCLE_H, w, MUSCLE_H);
+  return true;
 }
 
 function drawOnionStalk(c, len, s) {
@@ -1994,7 +2058,7 @@ function drawSwing() {
 function drawKettleSlam(f, y) {
   // f: facing, 0..0.55 경과 시간
   const t = P.slamDur - P.slamT;
-  const KH = 132, KW = KH * 253 / 330;
+  const KH = 132, KW = KH * imgAspect(IMG.kettle, 253 / 330);
   let px, py, rot = 0, alpha = 1;
   if (t < 0.25) {
     const k = t / 0.25;            // 들어올리기
@@ -2062,8 +2126,7 @@ function drawPlayer() {
     if (P.facing < 0) ctx.scale(-1, 1);
     if (P.onGround && Math.abs(P.vx) > 60) ctx.rotate(Math.sin(S.time * 9) * 0.03);
     ctx.shadowColor = 'rgba(110,60,10,0.5)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 4;
-    if (IMG.muscle) ctx.drawImage(IMG.muscle, -MUSCLE_W / 2, -MUSCLE_H, MUSCLE_W, MUSCLE_H);
-    else drawMuscleFallback(ctx);
+    if (!drawMuscleSprite(ctx)) drawMuscleFallback(ctx);
     ctx.restore();
     if (P.slamT > 0) drawKettleSlam(P.facing, y);
     // 흙먼지 발걸음 보조(이미 파티클) — 변신 종료 2초 전 남은 시간 표시는 HUD
@@ -2074,8 +2137,7 @@ function drawPlayer() {
     ctx.translate(x, y - bob);
     if (P.facing < 0) ctx.scale(-1, 1);
     if (P.onGround && Math.abs(P.vx) > 60) ctx.rotate(Math.sin(S.time * 13) * 0.035);
-    if (IMG.hero) ctx.drawImage(IMG.hero, -HERO_W / 2, -HERO_H, HERO_W, HERO_H);
-    else drawHeroFallback(ctx);
+    if (!drawHeroSprite(ctx)) drawHeroFallback(ctx);
     drawGunLocal(ctx);
     ctx.restore();
     // 총구 불꽃
@@ -2529,6 +2591,25 @@ function drawParticles() {
 }
 
 // ---------------------------------------------------------------- HUD
+// 우상단 스킨 전환 버튼(✨ 일러스트 ↔ 🎨 손그림) — 타이틀·게임 중 공통 위치
+const SKIN_BTN = { x: 1002, y: 20, w: 134, h: 40 };
+function drawSkinToggleBtn() {
+  const b = SKIN_BTN;
+  const ill = (S.skin === 'illust');
+  const label = ill ? '✨ 일러스트' : '🎨 손그림';
+  ctx.save();
+  rrect(ctx, b.x, b.y + 3, b.w, b.h, b.h / 2); ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fill();
+  rrect(ctx, b.x, b.y, b.w, b.h, b.h / 2);
+  ctx.fillStyle = ill ? 'rgba(255,246,214,0.94)' : 'rgba(46,30,64,0.62)';
+  ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = ill ? '#8a5320' : 'rgba(255,255,255,0.8)'; ctx.stroke();
+  ctx.restore();
+  drawText(ctx, label, b.x + b.w / 2, b.y + b.h / 2 + 1, 20, ill
+    ? { fill: '#5a2c10', stroke: '#fff7dc', lw: 4 }
+    : { fill: '#ffffff', stroke: '#3a2412', lw: 4 });
+  S.buttons.push({ id: 'skin', x: b.x, y: b.y, w: b.w, h: b.h });
+}
+
 function drawRoundIconBtn(id, x, y, r, label, emoji) {
   const active = (id === 'pause' && S.state === 'paused');
   ctx.save();
@@ -2625,9 +2706,10 @@ function renderHUD() {
     ctx.restore();
   }
 
-  // 우상단 버튼(음소거 · 일시정지)
+  // 우상단 버튼(스킨 전환 · 음소거 · 일시정지)
   drawRoundIconBtn('mute', 1238, 40, 24, null, S.muted ? '🔇' : '🔊');
   if (playing) drawRoundIconBtn('pause', 1176, 40, 24, '⏸');
+  drawSkinToggleBtn();
 
   // 중앙 배너 (변신 · 보스 등장 등)
   if (S.banner && playing) {
@@ -2720,7 +2802,7 @@ function renderTitle() {
     ctx.translate(hx, GROUND_Y - bounce);
     ctx.scale(1.6, 1.6 * squash);
     ctx.rotate(Math.sin(S.time * 4.2) * 0.05);
-    if (IMG.hero) ctx.drawImage(IMG.hero, -HERO_W / 2, -HERO_H, HERO_W, HERO_H);
+    drawHeroSprite(ctx);
     drawGunLocal(ctx);
     ctx.restore();
     // 그림자
@@ -2736,7 +2818,7 @@ function renderTitle() {
     g.addColorStop(0, `rgba(255,236,110,${0.4 + 0.15 * pulse})`); g.addColorStop(1, 'rgba(255,200,60,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(mx, my - 120, 230, 0, TAU); ctx.fill();
     if (IMG.muscle) {
-      const MH = 252, MW = MH * 488 / 760;
+      const MH = 252, MW = MH * imgAspect(IMG.muscle, 488 / 760);
       const bob = Math.sin(S.time * 2.6) * 4;
       ctx.drawImage(IMG.muscle, mx - MW / 2, my - MH + bob, MW, MH);
     }
@@ -2777,6 +2859,7 @@ function renderTitle() {
   drawText(ctx, '폰: 왼쪽 ◀ ▶ · 오른쪽 점프 / 알! / 대파! 버튼', VW / 2, 688, 23, { fill: '#ffffff', stroke: '#3a2412', lw: 5 });
 
   drawRoundIconBtn('mute', 1238, 40, 24, null, S.muted ? '🔇' : '🔊');
+  drawSkinToggleBtn();
 }
 
 // ---------------------------------------------------------------- 오버레이들
@@ -2932,7 +3015,8 @@ function init() {
   requestAnimationFrame(frame);
 
   loadAssets().then((res) => {
-    S.loadError = res.some((ok) => !ok);
+    S.loadError = res.some((r) => r.skin === 'hand' && !r.ok);
+    applySkin(Store.get(SKIN_KEY, 'illust'), false);   // 저장된 스킨 복원(기본값 ✨ 일러스트)
     buildTheme('farm');
     clearField();
     resetPlayer(true);
@@ -2943,9 +3027,13 @@ function init() {
 
 // ---------------------------------------------------------------- 디버그/테스트 API
 window.__game = {
-  version: '1.1.0',
+  version: '1.2.0',
   get ready() { return S.ready; },
   get state() { return S.state; },
+  get skin() { return S.skin; },
+  get skinPref() { return skinPref; },
+  setSkin(p) { applySkin(p, true); return S.skin; },
+  toggleSkin,
   get bgm() { return Sound.bgm; },
   Sound,
   S, P, items, enemies, pBullets, eBullets, particles,
