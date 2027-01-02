@@ -133,7 +133,7 @@
   // Game state
   let mode = "title"; // "title" | "cutscene" | "play" | "end"
   let csT = 0, csCount = 0; // opening boarding cutscene
-  let score = 0, stage = 1, hp = 3, maxHp = 3, bombs = 3, weaponType = "normal";
+  let score = 0, stage = 1, hp = 3, maxHp = 3, bombs = 3, weaponType = "normal", weaponLv = 1;
   let invuln = 0, fireCd = 0, waveTimer = 0, spawned = 0, bossActive = false, boss = null;
   let scrollY = 0, shake = 0, bombFlash = 0;
   let chargeT = 0, chargeReady = false; // hold-to-charge giant homing super missile!
@@ -150,7 +150,7 @@
     document.getElementById("titleOverlay").style.display = "none";
     document.getElementById("endOverlay").style.display = "none";
     document.getElementById("btnBomb").style.display = "none";
-    score = 0; stage = 1; hp = 3; bombs = 3; weaponType = "normal";
+    score = 0; stage = 1; hp = 3; bombs = 3; weaponType = "normal"; weaponLv = 1;
     invuln = 0; fireCd = 0; waveTimer = 0.6; spawned = 0; bossActive = false; boss = null;
     chargeT = 0; chargeReady = false;
     bullets = []; eBullets = []; enemies = []; items = []; particles = []; texts = [];
@@ -342,21 +342,28 @@
       });
     }
 
-    // Auto-fire with 3 DISTINCT weapon types!
+    // Auto-fire with 3 DISTINCT weapon types × 3 POWER-UP LEVELS (Lv.1 -> Lv.2 -> Lv.3 MAX)!
     fireCd -= dt;
     if (fireCd <= 0) {
       if (weaponType === "normal") {
-        fireCd = 0.16;
-        bullets.push({ x: player.x - 20, y: player.y - 54, vx: 0, vy: -940, kind: "normal", dmg: 1 });
-        bullets.push({ x: player.x + 20, y: player.y - 54, vx: 0, vy: -940, kind: "normal", dmg: 1 });
+        fireCd = weaponLv === 3 ? 0.105 : weaponLv === 2 ? 0.13 : 0.16;
+        const offsets = weaponLv === 3 ? [-32, -11, 11, 32] : weaponLv === 2 ? [-26, 0, 26] : [-20, 20];
+        for (const ox of offsets) {
+          bullets.push({ x: player.x + ox, y: player.y - 54, vx: 0, vy: -980, kind: "normal", dmg: weaponLv === 3 ? 1.5 : 1 });
+        }
       } else if (weaponType === "laser") {
-        fireCd = 0.22;
-        bullets.push({ x: player.x, y: player.y - 72, vx: 0, vy: -1250, kind: "laser", dmg: 2, pierce: true, hits: new Set() });
+        fireCd = weaponLv === 3 ? 0.12 : weaponLv === 2 ? 0.16 : 0.22;
+        const offsets = weaponLv === 3 ? [-34, 0, 34] : weaponLv === 2 ? [-20, 20] : [0];
+        const dmg = weaponLv === 3 ? 3 : weaponLv === 2 ? 2.5 : 2;
+        for (const ox of offsets) {
+          bullets.push({ x: player.x + ox, y: player.y - 72, vx: 0, vy: -1280, kind: "laser", dmg, pierce: true, hits: new Set() });
+        }
       } else {
-        // 5-way spread shotgun!
-        fireCd = 0.24;
-        for (let k = -2; k <= 2; k++) {
-          bullets.push({ x: player.x + k*10, y: player.y - 50, vx: k * 170, vy: -890, kind: "spread", dmg: 1 });
+        // Spread shotgun: 5-way -> 7-way -> 9-way!
+        fireCd = weaponLv === 3 ? 0.16 : weaponLv === 2 ? 0.20 : 0.24;
+        const half = weaponLv === 3 ? 4 : weaponLv === 2 ? 3 : 2;
+        for (let k = -half; k <= half; k++) {
+          bullets.push({ x: player.x + k*8, y: player.y - 50, vx: k * 145, vy: -900, kind: "spread", dmg: 1 });
         }
       }
       tone(weaponType === "laser" ? 980 : weaponType === "spread" ? 540 : 760, 0.04, "triangle", 0.025, -180);
@@ -533,11 +540,25 @@
       it.y += it.vy*dt;
       if (Math.hypot(it.x - player.x, it.y - player.y) < 56) {
         it.dead = true;
-        if (it.kind === "laser") { weaponType = "laser"; texts.push({ x: player.x, y: player.y-46, t: "⚡ 관통 레이저!", c: "#38f9ff", life: 1.0, sz: 32 }); }
-        else if (it.kind === "spread") { weaponType = "spread"; texts.push({ x: player.x, y: player.y-46, t: "💥 5갈래 확산!", c: "#fb923c", life: 1.0, sz: 32 }); }
-        else if (it.kind === "normal") { weaponType = "normal"; texts.push({ x: player.x, y: player.y-46, t: "⭐ 고속 트윈샷!", c: "#ffe066", life: 1.0, sz: 32 }); }
-        else { hp = Math.min(maxHp, hp + 1); texts.push({ x: player.x, y: player.y-46, t: "🍔 체력 +1!", c: "#4ade80", life: 1.0, sz: 32 }); }
-        tone(740, 0.14, "triangle", 0.07, 260);
+        if (it.kind === "laser" || it.kind === "spread" || it.kind === "normal") {
+          if (weaponType === it.kind) {
+            weaponLv = Math.min(3, weaponLv + 1);
+            const tag = weaponLv === 3 ? "MAX!!" : `Lv.${weaponLv}!`;
+            const nm = it.kind === "laser" ? "L 레이저" : it.kind === "spread" ? "5 확산" : "T 트윈";
+            texts.push({ x: player.x, y: player.y - 46, t: `⬆ ${nm} ${tag}`, c: "#ffe066", life: 1.15, sz: 34 });
+            score += 400;
+          } else {
+            weaponType = it.kind;
+            weaponLv = 1;
+            const nm = it.kind === "laser" ? "⚡ 관통 레이저!" : it.kind === "spread" ? "💥 5갈래 확산!" : "⭐ 고속 트윈샷!";
+            const col = it.kind === "laser" ? "#38f9ff" : it.kind === "spread" ? "#fb923c" : "#ffe066";
+            texts.push({ x: player.x, y: player.y - 46, t: nm, c: col, life: 1.0, sz: 32 });
+          }
+        } else {
+          hp = Math.min(maxHp, hp + 1);
+          texts.push({ x: player.x, y: player.y-46, t: "🍔 체력 +1!", c: "#4ade80", life: 1.0, sz: 32 });
+        }
+        tone(weaponLv === 3 ? 920 : 740, 0.16, "triangle", 0.08, 280);
       }
     }
     items = items.filter(it => !it.dead && it.y < H+40);
@@ -643,18 +664,22 @@
   function drawHUD() {
     ctx.save();
     ctx.textAlign = "left";
+    const wCode = weaponType === "laser" ? "L" : weaponType === "spread" ? "5" : "T";
+    const wBadge = `${wCode} Lv.${weaponLv}${weaponLv === 3 ? " MAX" : ""}`;
     if (skin === "paper") {
-      // Scotch-tape paper score card + hearts neatly below it (never hits top-right pills!)
+      // Scotch-tape paper score card + hearts + weapon level badge!
       ctx.fillStyle = "#ffffff"; ctx.shadowColor = "rgba(0,0,0,.18)"; ctx.shadowBlur = 8;
-      ctx.fillRect(18, 18, 250, 56);
+      ctx.fillRect(18, 18, 286, 56);
       ctx.shadowBlur = 0;
-      ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(110, 6, 54, 18); // tape
-      ctx.fillStyle = "#1e293b"; ctx.font = "900 26px system-ui"; ctx.fillText(`S${stage} · ${score.toLocaleString()}`, 32, 55);
+      ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(128, 6, 54, 18); // tape
+      ctx.fillStyle = "#1e293b"; ctx.font = "900 24px system-ui"; ctx.fillText(`S${stage} · ${score.toLocaleString()}`, 30, 54);
+      ctx.fillStyle = weaponType === "laser" ? "#0284c7" : weaponType === "spread" ? "#ea580c" : "#ca8a04";
+      ctx.font = "900 20px system-ui"; ctx.fillText(wBadge, 188, 53);
       ctx.font = "28px system-ui"; ctx.fillText("❤️".repeat(Math.max(0, hp)), 24, 110);
     } else {
-      ctx.fillStyle = "#ffe066"; ctx.strokeStyle = "#0e2135"; ctx.lineWidth = 6; ctx.font = "900 32px system-ui";
-      ctx.strokeText(`S${stage} · ${score.toLocaleString()}`, 24, 54);
-      ctx.fillText(`S${stage} · ${score.toLocaleString()}`, 24, 54);
+      ctx.fillStyle = "#ffe066"; ctx.strokeStyle = "#0e2135"; ctx.lineWidth = 6; ctx.font = "900 30px system-ui";
+      ctx.strokeText(`S${stage} · ${score.toLocaleString()}  ${wBadge}`, 24, 54);
+      ctx.fillText(`S${stage} · ${score.toLocaleString()}  ${wBadge}`, 24, 54);
       ctx.font = "30px system-ui"; ctx.fillText("❤️".repeat(Math.max(0, hp)), 24, 96);
     }
     ctx.restore();
