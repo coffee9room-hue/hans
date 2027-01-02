@@ -163,6 +163,15 @@ const Sound = {
   click() { this.tone(880, 0.06, { type: 'square', vol: 0.14 }); }
 };
 
+// ---------------------------------------------------------------- BGM (Suno 'Kettlebell Thunder Beat' · 67.56초 루프)
+const bgm = new Audio('assets/bgm.mp3');
+bgm.loop = true; bgm.volume = 0.36; bgm.preload = 'auto';
+function bgmSync(restart) {
+  if (S.muted || document.hidden || S.state !== 'playing') { try { bgm.pause(); } catch (e) { /* ignore */ } return; }
+  if (restart) { try { bgm.currentTime = 0; } catch (e) { /* ignore */ } }
+  try { const p = bgm.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ }
+}
+
 // ---------------------------------------------------------------- 캔버스 드로잉 헬퍼
 let cv = null, ctx = null;
 const IMG = { hero: null, kettle: null, thumb: null };
@@ -818,6 +827,7 @@ function gameOver() {
   if (S.newBest) S.best = S.score;
   saveData();
   Sound.gameOver();
+  bgmSync(false);
   clearHeldInput();
 }
 function saveData() { Store.set(SAVE_KEY, { best: S.best, muted: S.muted }); }
@@ -861,13 +871,16 @@ function toggleMute() {
   Sound.setMuted(S.muted);
   saveData();
   Sound.click();
+  bgmSync(false);
 }
 function togglePause() {
   if (S.state === 'playing') { S.state = 'paused'; clearHeldInput(); Sound.click(); }
   else if (S.state === 'paused') { S.state = 'playing'; Sound.click(); }
+  bgmSync(false);
 }
 function toTitle() {
   S.state = 'title'; clearHeldInput(); S.banner.dur = 0; S.shake = 0; S.flash = 0;
+  bgmSync(false);
 }
 function startGame() {
   Sound.unlock();
@@ -884,6 +897,7 @@ function startGame() {
   S.gameOverT = 0; S.kills = 0; S.perfects = 0; S.bossesBeaten = 0;
   clearHeldInput();
   setBanner('시작!!', 1.3, '#ffd84d', '1000톤 케틀벨로 팡팡 날려 버려!!');
+  bgmSync(true);
 }
 
 function onPointerDown(ev) {
@@ -1852,7 +1866,7 @@ window.__game = {
   get skinPref() { return skinPref; },
   setSkin(p) { applySkin(p, true); return S.skin; },
   toggleSkin,
-  S, Sound,
+  S, Sound, bgm, bgmSync,
   get enemies() { return enemies; },
   get boss() { return S.boss; },
   get texts() { return texts; },
