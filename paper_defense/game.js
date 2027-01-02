@@ -835,7 +835,7 @@ const BOSS_IMGS = {
   zombie: Object.assign(new Image(), { src: 'assets/boss_zombie.png?v=30' })
 };
 const BOSS_ULT_IMGS = {
-  pink: Object.assign(new Image(), { src: 'assets/boss_pink_ult.png?v=30' }),
+  pink: Object.assign(new Image(), { src: 'assets/boss_pink_ult.png?v=31' }),
   pacman: Object.assign(new Image(), { src: 'assets/boss_pacman_ult.png?v=30' }),
   zombie: Object.assign(new Image(), { src: 'assets/boss_zombie_ult.png?v=30' })
 };
@@ -845,7 +845,7 @@ const BOSS_NAMES = {
   zombie: '👑 초록 거대 좀비'
 };
 const BOSS_WIDTHS = { pink: 325, pacman: 262, zombie: 325 };
-const BOSS_ULT_COLOR = { pink: '#ff5722', pacman: '#a855f7', zombie: '#22c55e' };
+const BOSS_ULT_COLOR = { pink: '#92400e', pacman: '#a855f7', zombie: '#22c55e' };
 function pickBossVariant(w){
   const list = ['pink', 'pacman', 'zombie'];
   return list[(Math.max(1, w) - 1) % list.length];
@@ -1620,7 +1620,8 @@ function sweepDead(){
     if (Math.hypot(bs.x - player.x, bs.y - (GROUND_Y - 46)) < bs.r + 24){
       bossShots.splice(i, 1);
       player.slowTimer = 3.0;
-      addPopup(player.x, GROUND_Y - 148, '🐢 3초 느려짐!', '#9333ea', 1.25, 28);
+      const hitMsg = bs.kind === 'pink' ? '💩 으악! 3초 느려짐!' : '🐢 3초 느려짐!';
+      addPopup(player.x, GROUND_Y - 148, hitMsg, bs.kind === 'pink' ? '#78350f' : '#9333ea', 1.25, 28);
       spawnPuff(player.x, GROUND_Y - 44, 10, bs.color);
       addShake(6);
       Sound.fx.deny();
@@ -1803,7 +1804,7 @@ function updateEnemies(dt){
         e.ultTimer = 1.45;
         const v = e.variant || 'pink';
         const col = BOSS_ULT_COLOR[v] || '#ff5722';
-        const ultLabel = v === 'pink' ? '🔥 화염 브레스!' : v === 'pacman' ? '🟣 이빨 에너지탄!' : '🟢 슬라임 충격파!';
+        const ultLabel = v === 'pink' ? '💩 핑크똥 폭탄!' : v === 'pacman' ? '🟣 이빨 에너지탄!' : '🟢 슬라임 충격파!';
         addPopup(e.x, e.y - 160, ultLabel, col, 1.15, 24);
         Sound.fx.roar(); addShake(6);
         const dx = player.x - e.x;
@@ -2129,14 +2130,34 @@ function render(tsec){
   drawLaserHero(c, player);
   c.restore();
 
-  /* 보스 정면 아래 필살기탄! */
+  /* 보스 정면 아래 필살기탄! (핑크보스는 귀여운 똥폭탄!) */
   for (const bs of bossShots){
     c.save();
-    c.shadowColor = bs.color; c.shadowBlur = 20;
-    c.fillStyle = bs.color; c.strokeStyle = '#fff'; c.lineWidth = 5;
-    c.beginPath(); c.arc(bs.x, bs.y, bs.r, 0, TAU); c.fill(); c.stroke();
-    c.fillStyle = '#fff'; c.globalAlpha = 0.75;
-    c.beginPath(); c.arc(bs.x - 6, bs.y - 6, bs.r * 0.35, 0, TAU); c.fill();
+    if (bs.kind === 'pink'){
+      c.translate(bs.x, bs.y);
+      c.rotate(Math.sin(bs.t * 14) * 0.14);
+      // Stink wiggle lines
+      c.strokeStyle = 'rgba(120, 53, 15, 0.55)'; c.lineWidth = 3.5; c.lineCap = 'round';
+      for (const sx of [-16, 0, 16]){
+        c.beginPath(); c.moveTo(sx, -34); c.quadraticCurveTo(sx + Math.sin(bs.t*12+sx)*4, -46, sx, -56); c.stroke();
+      }
+      // Cute 3-tier brown swirl poop bomb!
+      c.fillStyle = '#78350f'; c.strokeStyle = '#3b1d07'; c.lineWidth = 4;
+      c.beginPath(); c.ellipse(0, 14, 30, 14, 0, 0, TAU); c.fill(); c.stroke();
+      c.fillStyle = '#92400e';
+      c.beginPath(); c.ellipse(0, 1, 22, 12, 0, 0, TAU); c.fill(); c.stroke();
+      c.fillStyle = '#a16207';
+      c.beginPath(); c.moveTo(-12, -4); c.quadraticCurveTo(0, -34, 8, -22); c.quadraticCurveTo(14, -12, 12, -4); c.closePath(); c.fill(); c.stroke();
+      // Smiling cartoon eyes!
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(-7, 2, 4, 0, TAU); c.arc(7, 2, 4, 0, TAU); c.fill();
+      c.fillStyle = '#1e1b18'; c.beginPath(); c.arc(-6, 2, 2, 0, TAU); c.arc(8, 2, 2, 0, TAU); c.fill();
+    } else {
+      c.shadowColor = bs.color; c.shadowBlur = 20;
+      c.fillStyle = bs.color; c.strokeStyle = '#fff'; c.lineWidth = 5;
+      c.beginPath(); c.arc(bs.x, bs.y, bs.r, 0, TAU); c.fill(); c.stroke();
+      c.fillStyle = '#fff'; c.globalAlpha = 0.75;
+      c.beginPath(); c.arc(bs.x - 6, bs.y - 6, bs.r * 0.35, 0, TAU); c.fill();
+    }
     c.restore();
   }
 
