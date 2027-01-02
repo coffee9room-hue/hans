@@ -165,11 +165,11 @@ const state = {
 };
 const player = {
   x: W / 2, targetX: W / 2, y: GROUND_Y, hearts: 3, maxHearts: 3,
-  invuln: 0, hurtFlash: 0, fireCd: 0.4, muzzle: 0, t: 0, aimAng: -Math.PI / 2,
+  invuln: 0, hurtFlash: 0, slowTimer: 0, fireCd: 0.4, muzzle: 0, t: 0, aimAng: -Math.PI / 2,
   moving: false, walkDir: 1, targetId: 0
 };
 let queue = [];
-let enemies = [], defenders = [], whales = [], projectiles = [], waterwaves = [], particles = [], popups = [];
+let enemies = [], defenders = [], whales = [], projectiles = [], bossShots = [], waterwaves = [], particles = [], popups = [];
 let nextId = 1;
 let snapFx = { active: false, t: 0, snapped: false };
 const fxState = { flash: 0, shake: 0, snapText: 0, ring: [] };
@@ -828,17 +828,24 @@ function drawBossArm(c, sx, sy, angle, pink, pinkDark){
   }
   c.restore();
 }
-/* 보스 3종 진짜 종이 오리기 스프라이트 (준영이 영상 기반!) */
+/* 보스 3종 진짜 종이 오리기 스프라이트 (준영이 영상 기반! + 정면 아래 필살기 전용 포즈!) */
 const BOSS_IMGS = {
-  pink: Object.assign(new Image(), { src: 'assets/boss_pink.png?v=22' }),
-  pacman: Object.assign(new Image(), { src: 'assets/boss_pacman.png?v=22' }),
-  zombie: Object.assign(new Image(), { src: 'assets/boss_zombie.png?v=22' })
+  pink: Object.assign(new Image(), { src: 'assets/boss_pink.png?v=30' }),
+  pacman: Object.assign(new Image(), { src: 'assets/boss_pacman.png?v=30' }),
+  zombie: Object.assign(new Image(), { src: 'assets/boss_zombie.png?v=30' })
+};
+const BOSS_ULT_IMGS = {
+  pink: Object.assign(new Image(), { src: 'assets/boss_pink_ult.png?v=30' }),
+  pacman: Object.assign(new Image(), { src: 'assets/boss_pacman_ult.png?v=30' }),
+  zombie: Object.assign(new Image(), { src: 'assets/boss_zombie_ult.png?v=30' })
 };
 const BOSS_NAMES = {
   pink: '👑 핑크 뿔 대장',
   pacman: '👑 왕이빨 팩맨 대장',
   zombie: '👑 초록 거대 좀비'
 };
+const BOSS_WIDTHS = { pink: 325, pacman: 262, zombie: 325 };
+const BOSS_ULT_COLOR = { pink: '#ff5722', pacman: '#a855f7', zombie: '#22c55e' };
 function pickBossVariant(w){
   const list = ['pink', 'pacman', 'zombie'];
   return list[(Math.max(1, w) - 1) % list.length];
@@ -847,17 +854,25 @@ function drawBoss(c, e){
   const t = e.t;
   const roar = e.roarAnim || 0;
   const atk = e.attackAnim || 0;
+  const ult = (e.ultTimer || 0) > 0;
   const lunge = atk > 0 ? Math.sin(atk * Math.PI) * 20 : 0;
   const bob = Math.sin(t * 2.4) * 6;
-  const scaleAll = 1 + roar * 0.06 + Math.sin(t * 3.0) * 0.025;
+  const scaleAll = 1 + roar * 0.06 + (ult ? 0.09 : 0) + Math.sin(t * 3.0) * 0.025;
   const variant = e.variant || 'pink';
-  const img = BOSS_IMGS[variant] || BOSS_IMGS.pink;
+  const img = (ult && BOSS_ULT_IMGS[variant] && BOSS_ULT_IMGS[variant].complete && BOSS_ULT_IMGS[variant].naturalWidth > 0)
+    ? BOSS_ULT_IMGS[variant]
+    : (BOSS_IMGS[variant] || BOSS_IMGS.pink);
   c.save();
   c.translate(lunge, bob);
   c.scale(scaleAll, scaleAll);
+  if (ult){
+    c.shadowColor = BOSS_ULT_COLOR[variant] || '#ff5722';
+    c.shadowBlur = 28;
+  }
   if (img && img.complete && img.naturalWidth > 0){
-    const dw = 250, dh = dw * (img.naturalHeight / img.naturalWidth);
-    c.drawImage(img, -dw / 2, -dh + 12, dw, dh);
+    const dw = BOSS_WIDTHS[variant] || 300;
+    const dh = dw * (img.naturalHeight / img.naturalWidth);
+    c.drawImage(img, -dw / 2, -dh + 14, dw, dh);
   }
   c.restore();
 }
@@ -1599,6 +1614,20 @@ function collidePlayer(e){
 
 function sweepDead(){
   for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
+  for (let i = bossShots.length - 1; i >= 0; i--){
+    const bs = bossShots[i];
+    bs.t += 1/60; bs.x += bs.vx * (1/60); bs.y += bs.vy * (1/60);
+    if (Math.hypot(bs.x - player.x, bs.y - (GROUND_Y - 46)) < bs.r + 24){
+      bossShots.splice(i, 1);
+      player.slowTimer = 3.0;
+      addPopup(player.x, GROUND_Y - 148, '🐢 3초 느려짐!', '#9333ea', 1.25, 28);
+      spawnPuff(player.x, GROUND_Y - 44, 10, bs.color);
+      addShake(6);
+      Sound.fx.deny();
+      continue;
+    }
+    if (bs.y > H + 80 || bs.x < -80 || bs.x > W + 80) bossShots.splice(i, 1);
+  }
 }
 
 /* ============================ 12. 업데이트 ============================ */
@@ -1609,12 +1638,14 @@ function updatePlayer(dt){
   p.t += dt;
   if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
   if (p.hurtFlash > 0) p.hurtFlash = Math.max(0, p.hurtFlash - dt * 4);
+  if (p.slowTimer > 0) p.slowTimer = Math.max(0, p.slowTimer - dt);
   if (p.muzzle > 0) p.muzzle = Math.max(0, p.muzzle - dt * 11);
 
+  const slowMul = p.slowTimer > 0 ? 0.42 : 1.0;
   const prevX = p.x;
   const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   if (dir !== 0){
-    p.x += dir * 640 * dt;
+    p.x += dir * 640 * slowMul * dt;
     p.targetX = p.x;
   } else {
     const dx = p.targetX - p.x;
@@ -1762,6 +1793,26 @@ function updateEnemies(dt){
     if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt * 5);
     if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 3.6);
     if (e.roarAnim > 0) e.roarAnim = Math.max(0, e.roarAnim - dt * 1.4);
+    if (e.ultTimer > 0) e.ultTimer = Math.max(0, e.ultTimer - dt);
+
+    /* 보스 전용 정면 아래 필살기 발사! (맞으면 주인공 3초 느려짐!) */
+    if (e.kind === 'boss' && e.y > 140 && e.y < GROUND_Y - 120){
+      e.ultCd = (e.ultCd != null ? e.ultCd : 2.8) - dt;
+      if (e.ultCd <= 0){
+        e.ultCd = 4.6;
+        e.ultTimer = 1.45;
+        const v = e.variant || 'pink';
+        const col = BOSS_ULT_COLOR[v] || '#ff5722';
+        const ultLabel = v === 'pink' ? '🔥 화염 브레스!' : v === 'pacman' ? '🟣 이빨 에너지탄!' : '🟢 슬라임 충격파!';
+        addPopup(e.x, e.y - 160, ultLabel, col, 1.15, 24);
+        Sound.fx.roar(); addShake(6);
+        const dx = player.x - e.x;
+        const dy = Math.max(180, (GROUND_Y - 50) - (e.y - 20));
+        const d = Math.hypot(dx, dy) || 1;
+        const spd = v === 'pacman' ? 540 : 480;
+        bossShots.push({ x: e.x, y: e.y - 10, vx: (dx / d) * spd * 0.65, vy: spd * 0.92, r: v === 'zombie' ? 38 : 30, color: col, kind: v, t: 0 });
+      }
+    }
 
     if (e.mode === 'air'){
       e.moving = false;
@@ -2064,11 +2115,30 @@ function render(tsec){
     }
   }
 
-  /* 🔫 레이저 스틱맨 (플레이어) */
+  /* 🔫 레이저 스틱맨 (플레이어) + 슬로우 링 */
   groundShadow(c, player.x, GROUND_Y + 2, 26, 8);
+  if (player.slowTimer > 0){
+    c.save();
+    c.strokeStyle = 'rgba(147, 51, 234, 0.85)'; c.lineWidth = 6; c.setLineDash([10, 6]);
+    c.beginPath(); c.ellipse(player.x, GROUND_Y - 4, 42 + Math.sin(player.t * 14) * 3, 14, 0, 0, TAU); c.stroke();
+    c.font = `900 18px ${FONT}`; c.textAlign = 'center'; c.fillStyle = '#7e22ce';
+    c.fillText(`🐢 ${player.slowTimer.toFixed(1)}s`, player.x, GROUND_Y - 116);
+    c.restore();
+  }
   c.save(); c.translate(player.x, GROUND_Y); c.scale(1.04, 1.04);
   drawLaserHero(c, player);
   c.restore();
+
+  /* 보스 정면 아래 필살기탄! */
+  for (const bs of bossShots){
+    c.save();
+    c.shadowColor = bs.color; c.shadowBlur = 20;
+    c.fillStyle = bs.color; c.strokeStyle = '#fff'; c.lineWidth = 5;
+    c.beginPath(); c.arc(bs.x, bs.y, bs.r, 0, TAU); c.fill(); c.stroke();
+    c.fillStyle = '#fff'; c.globalAlpha = 0.75;
+    c.beginPath(); c.arc(bs.x - 6, bs.y - 6, bs.r * 0.35, 0, TAU); c.fill();
+    c.restore();
+  }
 
   /* 🐳 물결 */
   for (const w of waterwaves) drawWaterWall(c, w);
@@ -2196,8 +2266,8 @@ function setState(s){ state.state = s; app.dataset.state = s; }
 
 function startGame(){
   Sound.unlock();
-  enemies.length = 0; defenders.length = 0; whales.length = 0; projectiles.length = 0; waterwaves.length = 0; particles.length = 0; popups.length = 0; queue = [];
-  player.x = W / 2; player.targetX = W / 2; player.hearts = 3; player.invuln = 0; player.hurtFlash = 0;
+  enemies.length = 0; defenders.length = 0; whales.length = 0; projectiles.length = 0; bossShots.length = 0; waterwaves.length = 0; particles.length = 0; popups.length = 0; queue = [];
+  player.x = W / 2; player.targetX = W / 2; player.hearts = 3; player.invuln = 0; player.hurtFlash = 0; player.slowTimer = 0;
   player.fireCd = 0.35; player.muzzle = 0; player.t = 0; player.aimAng = -Math.PI / 2; player.moving = false; player.targetId = 0;
   state.gold = 100; state.goldTimer = 0; state.score = 0; state.gauge = 0; state.gaugeWasFull = false;
   state.wave = 0; state.waveClock = 0; state.wavePhase = 'idle'; state.intermission = 0;
