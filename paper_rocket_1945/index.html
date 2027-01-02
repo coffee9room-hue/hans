@@ -449,10 +449,10 @@
               const spread = (Math.random() - 0.5) * 140;
               eBullets.push({ x: boss.x - 18, y: boss.y + 40, vx: spread - 25, vy: 430, kind: "fire" });
             } else if (stage === 2) {
-              // Rabbit Mecha: homing red missiles from arm cannon!
+              // Rabbit Mecha: homing red missiles fired STRAIGHT DOWN from twin arm cannons!
               boss.ultShotCd = 0.36;
-              eBullets.push({ x: boss.x - 80, y: boss.y + 40, vx: -120, vy: 220, kind: "homing", life: 2.8 });
-              eBullets.push({ x: boss.x + 80, y: boss.y + 40, vx: 120, vy: 220, kind: "homing", life: 2.8 });
+              eBullets.push({ x: boss.x - 102, y: boss.y + 82, vx: 0, vy: 360, kind: "homing", life: 2.8 });
+              eBullets.push({ x: boss.x + 102, y: boss.y + 82, vx: 0, vy: 360, kind: "homing", life: 2.8 });
             } else {
               // Final Armored Muscle Chicken: MEGA CHICKEN CANNON plasma beam!
               boss.ultShotCd = 0.07;
@@ -708,16 +708,26 @@
       if (boss.hit > 0) ctx.globalAlpha = 0.6;
       if (im.complete && im.naturalWidth > 0) ctx.drawImage(im, -155, -145, 310, 290);
       // Bold VERTICAL downward weapon beam graphic right out of the boss!
-      if (boss.ultTimer > 0 && (stage === 1 || stage === 3)) {
+      if (boss.ultTimer > 0) {
         const wFlick = 1.0 + Math.sin(performance.now() * 0.04) * 0.16;
-        const beamColOuter = stage === 1 ? "rgba(255,90,0,0.85)" : "rgba(0,220,255,0.82)";
-        const beamColMid = stage === 1 ? "#ffd60a" : "#7dd3fc";
-        ctx.fillStyle = beamColOuter;
-        ctx.beginPath(); ctx.moveTo(-22*wFlick, 30); ctx.lineTo(22*wFlick, 30); ctx.lineTo(68*wFlick, 520); ctx.lineTo(-68*wFlick, 520); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = beamColMid;
-        ctx.beginPath(); ctx.moveTo(-12*wFlick, 30); ctx.lineTo(12*wFlick, 30); ctx.lineTo(42*wFlick, 500); ctx.lineTo(-42*wFlick, 500); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "#fffde0";
-        ctx.beginPath(); ctx.moveTo(-5*wFlick, 30); ctx.lineTo(5*wFlick, 30); ctx.lineTo(18*wFlick, 470); ctx.lineTo(-18*wFlick, 470); ctx.closePath(); ctx.fill();
+        if (stage === 2) {
+          // Twin glowing downward beams straight out of Rabbit Mecha's LEFT & RIGHT arm cannons!
+          for (const bx of [-102, 102]) {
+            ctx.fillStyle = "rgba(0,220,255,0.8)";
+            ctx.beginPath(); ctx.moveTo(bx - 12*wFlick, 82); ctx.lineTo(bx + 12*wFlick, 82); ctx.lineTo(bx + 26*wFlick, 320); ctx.lineTo(bx - 26*wFlick, 320); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "#fff";
+            ctx.beginPath(); ctx.moveTo(bx - 5*wFlick, 82); ctx.lineTo(bx + 5*wFlick, 82); ctx.lineTo(bx + 10*wFlick, 290); ctx.lineTo(bx - 10*wFlick, 290); ctx.closePath(); ctx.fill();
+          }
+        } else {
+          const beamColOuter = stage === 1 ? "rgba(255,90,0,0.85)" : "rgba(0,220,255,0.82)";
+          const beamColMid = stage === 1 ? "#ffd60a" : "#7dd3fc";
+          ctx.fillStyle = beamColOuter;
+          ctx.beginPath(); ctx.moveTo(-22*wFlick, 30); ctx.lineTo(22*wFlick, 30); ctx.lineTo(68*wFlick, 520); ctx.lineTo(-68*wFlick, 520); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = beamColMid;
+          ctx.beginPath(); ctx.moveTo(-12*wFlick, 30); ctx.lineTo(12*wFlick, 30); ctx.lineTo(42*wFlick, 500); ctx.lineTo(-42*wFlick, 500); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#fffde0";
+          ctx.beginPath(); ctx.moveTo(-5*wFlick, 30); ctx.lineTo(5*wFlick, 30); ctx.lineTo(18*wFlick, 470); ctx.lineTo(-18*wFlick, 470); ctx.closePath(); ctx.fill();
+        }
       }
       ctx.restore();
     }
