@@ -152,8 +152,8 @@
     }
   }
 
-  // Input: drag anywhere on canvas (skip cutscene on tap)
-  let dragging = false;
+  // Input: relative thumb-drag anywhere on screen (finger NEVER covers the rocket!)
+  let dragging = false, dragStartX = 0, dragStartY = 0, shipStartX = 0, shipStartY = 0;
   function ptrToCanvas(e) {
     const r = cv.getBoundingClientRect();
     return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) };
@@ -163,16 +163,19 @@
     if (mode === "cutscene" && csT > 0.35) { finishCutscene(); return; }
     dragging = true;
     const p = ptrToCanvas(e);
-    player.tx = Math.max(46, Math.min(W-46, p.x));
-    player.ty = Math.max(120, Math.min(H-80, p.y - 36));
+    dragStartX = p.x; dragStartY = p.y;
+    shipStartX = player.tx; shipStartY = player.ty;
   });
   window.addEventListener("pointermove", e => {
     if (!dragging || mode !== "play") return;
     const p = ptrToCanvas(e);
-    player.tx = Math.max(46, Math.min(W-46, p.x));
-    player.ty = Math.max(120, Math.min(H-80, p.y - 36));
+    const dx = (p.x - dragStartX) * 1.15;
+    const dy = (p.y - dragStartY) * 1.15;
+    player.tx = Math.max(58, Math.min(W - 58, shipStartX + dx));
+    player.ty = Math.max(140, Math.min(H - 120, shipStartY + dy));
   });
   window.addEventListener("pointerup", () => { dragging = false; });
+  window.addEventListener("pointercancel", () => { dragging = false; });
   window.addEventListener("keydown", e => {
     keys[e.code] = true;
     if (e.code === "Space" && mode === "play") triggerBomb();
@@ -513,17 +516,17 @@
       ctx.fillText(it.kind === "star" ? "⭐" : "🍔", it.x, it.y + 16);
     }
 
-    // Player rocket + tiny Junyoung face inside window!
+    // Bigger player rocket (1.35x!) + clearer Junyoung face inside window!
     if (mode === "play" || mode === "end") {
       ctx.save();
       if (invuln > 0 && Math.floor(performance.now()/60)%2 === 0) ctx.globalAlpha = 0.45;
       const im = spr("rocket");
-      if (im.complete && im.naturalWidth > 0) ctx.drawImage(im, player.x - 36, player.y - 84, 72, 168);
+      if (im.complete && im.naturalWidth > 0) ctx.drawImage(im, player.x - 49, player.y - 114, 98, 228);
       const pm = spr("pilot");
       if (pm.complete && pm.naturalWidth > 0) {
-        const wy = skin === "paper" ? player.y - 36 : player.y - 38;
-        ctx.beginPath(); ctx.arc(player.x, wy, 15, 0, Math.PI*2); ctx.clip();
-        ctx.drawImage(pm, player.x - 16, wy - 16, 32, 32);
+        const wy = skin === "paper" ? player.y - 48 : player.y - 52;
+        ctx.beginPath(); ctx.arc(player.x, wy, 20, 0, Math.PI*2); ctx.clip();
+        ctx.drawImage(pm, player.x - 22, wy - 22, 44, 44);
       }
       ctx.restore();
     }
