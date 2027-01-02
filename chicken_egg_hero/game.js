@@ -3,7 +3,7 @@
    - 둘째 아들 준영이(초4)가 직접 그린 닭 캐릭터(대파 + 닭 모양 알 총),
      1000톤 근육 닭(달걀후라이 변신) 손그림을 그대로 주인공으로 사용.
    - 모든 그래픽은 assets/*.png(준영이 그림 누끼) + 캔버스 절차 드로잉.
-   - 사운드는 Web Audio 합성(외부 파일 0).
+   - 효과음은 Web Audio 합성, BGM은 assets/bgm.mp3(Suno 'Cluck Hero Arcade' v1, 55.88초 루프).
    ========================================================================= */
 (() => {
 'use strict';
@@ -65,6 +65,7 @@ const Store = {
 // ---------------------------------------------------------------- 사운드 (Web Audio 합성)
 const Sound = {
   ctx: null, master: null, muted: false, noiseBuf: null, active: 0,
+  bgm: null, bgmRate: 1, BGM_SRC: 'assets/bgm.mp3', BGM_VOL: 0.4, BGM_RATE_MUSCLE: 1.12,
   init() {
     if (this.ctx) return;
     try {
@@ -90,6 +91,44 @@ const Sound = {
   setMuted(m) {
     this.muted = !!m;
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.5;
+    if (this.muted) this.bgmPause();
+  },
+  // ---- BGM (assets/bgm.mp3 · loop · 볼륨 0.4) ----
+  bgmInit() {
+    if (this.bgm) return this.bgm;
+    try {
+      const a = new Audio(this.BGM_SRC);
+      a.loop = true;
+      a.preload = 'auto';
+      a.volume = this.BGM_VOL;
+      try { a.playbackRate = this.bgmRate; } catch (e) { /* ignore */ }
+      this.bgm = a;
+    } catch (e) { this.bgm = null; }
+    return this.bgm;
+  },
+  bgmPlay() {
+    const a = this.bgmInit();
+    if (!a || this.muted) return;
+    try {
+      const pr = a.play();
+      if (pr && typeof pr.catch === 'function') pr.catch(() => {});   // 자동재생 정책 차단은 조용히 무시
+    } catch (e) { /* ignore */ }
+  },
+  bgmPause() {
+    if (!this.bgm) return;
+    try { this.bgm.pause(); } catch (e) { /* ignore */ }
+  },
+  bgmRestart() {
+    const a = this.bgmInit();
+    if (!a) return;
+    try { a.currentTime = 0; } catch (e) { /* ignore */ }
+    this.bgmSetRate(1);
+    this.bgmPlay();
+  },
+  bgmSetRate(r) {
+    this.bgmRate = r;
+    if (!this.bgm) return;
+    try { this.bgm.playbackRate = r; } catch (e) { /* ignore */ }
   },
   tone(o) {
     if (!this.ctx || this.muted || this.active > 48) return;
@@ -838,7 +877,19 @@ function resetPlayer(full) {
   P.swingT = 0; P.swingHit = false; P.slamT = 0; P.slamHit = false; P.slamCd = 0;
   P.power = 'normal'; P.powerT = 0;
   P.muscleT = 0; P.stepT = 0; P.dead = false; P.deadT = 0;
+  Sound.bgmSetRate(1);              // 변신 중 상태로 리셋돼도 BGM 속도는 원래대로
   if (full) { P.hp = P.maxHp; P.gauge = 0; }
+}
+
+// ---------------------------------------------------------------- BGM 상태 동기화
+// 게임 중(playing·stageclear·clear)에만 재생. 일시정지·게임오버·타이틀·탭 숨김·음소거는 정지.
+function bgmShouldPlay() {
+  return !S.muted && !document.hidden &&
+    (S.state === 'playing' || S.state === 'stageclear' || S.state === 'clear');
+}
+function bgmSync(restart) {
+  if (!bgmShouldPlay()) { Sound.bgmPause(); return; }
+  if (restart) Sound.bgmRestart(); else Sound.bgmPlay();
 }
 
 function updateBest() {
@@ -853,6 +904,7 @@ function startGame() {
   S.score = 0; S.combo = 0; S.comboT = 0; S.maxCombo = 0; S.t = 0;
   P.hp = P.maxHp; P.gauge = 0;
   beginStage(0);
+  bgmSync(true);                    // '게임 시작!' 클릭(사용자 제스처)에서 BGM 처음부터 재생
 }
 function restartGame() { startGame(); }
 
@@ -877,6 +929,7 @@ function beginStage(i) {
 function togglePause() {
   if (S.state === 'playing') { S.state = 'paused'; Sound.pause(); clearHeldInput(); }
   else if (S.state === 'paused') { S.state = 'playing'; Sound.pause(); }
+  bgmSync(false);
 }
 
 function clearHeldInput() {
@@ -892,6 +945,7 @@ function gameOver() {
   clearHeldInput();
   updateBest();
   Sound.gameover();
+  bgmSync(false);                   // 게임오버: BGM 정지(게임오버 멜로디만)
 }
 
 function stageCleared() {
@@ -900,6 +954,7 @@ function stageCleared() {
   clearHeldInput();
   updateBest();
   Sound.stageClear();
+  bgmSync(false);                   // 스테이지 클리어: BGM은 이어서 재생
   for (let i = 0; i < 3; i++) fxFirework(rand(200, VW - 200), rand(120, 340));
 }
 
@@ -911,6 +966,7 @@ function afterStageClear() {
     updateBest();
     Sound.allClear();
   }
+  bgmSync(false);
 }
 
 function toTitle() {
@@ -920,6 +976,7 @@ function toTitle() {
   resetPlayer(true);
   S.score = 0; S.combo = 0;
   buildTheme('farm');
+  bgmSync(false);                   // 타이틀: BGM 정지
 }
 
 // ---------------------------------------------------------------- 입력: 키보드
@@ -957,6 +1014,7 @@ function toggleMute() {
   S.muted = !S.muted;
   Sound.setMuted(S.muted);
   Store.set(SAVE_KEY, { best: S.best, muted: S.muted });
+  bgmSync(false);                   // 음소거: 즉시 정지 / 해제: 게임 중이면 재생
 }
 
 // ---------------------------------------------------------------- 입력: 포인터(마우스·터치)
@@ -1309,6 +1367,7 @@ function startMuscle() {
   S.shake = Math.max(S.shake, 18);
   setBanner('1000톤 근육 닭 변신!!', 1.9, '#ffe066', '💪🍳💪');
   Sound.transform();
+  Sound.bgmSetRate(Sound.BGM_RATE_MUSCLE);   // 변신 중 BGM 살짝 빠르게(1.12배) — 신나는 에너지 연출
   pfRing(P.x, P.y - 90, 30, 340, 0.5, '#ffe066', 15);
   pfRing(P.x, P.y - 90, 20, 210, 0.38, '#ffffff', 11);
   for (let i = 0; i < 26; i++) {
@@ -1331,6 +1390,7 @@ function endMuscle() {
   P.inv = Math.max(P.inv, 0.7);      // 복귀 직후 잠깐 여운 무적
   P.slamT = 0; P.slamHit = false; P.stepT = 0;
   Sound.revert();
+  Sound.bgmSetRate(1);                        // BGM 속도 원래대로 복귀
   pfRing(P.x, P.y - 80, 20, 190, 0.4, '#ffffff', 9);
   pfText('꼬꼬!', P.x, P.y - 210, '#ffffff', 32);
 }
@@ -2841,6 +2901,7 @@ function init() {
   S.best = (saved && typeof saved.best === 'number') ? saved.best : 0;
   S.muted = !!(saved && saved.muted);
   Sound.muted = S.muted;
+  Sound.bgmInit();                    // BGM 파일 미리 불러오기(재생은 '게임 시작!' 제스처부터)
   S.showTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) ||
     !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
@@ -2862,6 +2923,9 @@ function init() {
     if (document.hidden) {
       clearHeldInput();
       if (S.state === 'playing') { S.state = 'paused'; }
+      Sound.bgmPause();              // 탭 숨김: BGM 정지
+    } else {
+      bgmSync(false);                // 복귀: 게임이 진행 중이면 BGM 재개(일시정지 화면이면 그대로 정지)
     }
   });
 
@@ -2879,9 +2943,11 @@ function init() {
 
 // ---------------------------------------------------------------- 디버그/테스트 API
 window.__game = {
-  version: '1.0.0',
+  version: '1.1.0',
   get ready() { return S.ready; },
   get state() { return S.state; },
+  get bgm() { return Sound.bgm; },
+  Sound,
   S, P, items, enemies, pBullets, eBullets, particles,
   get touch() { return { left: touch.left, right: touch.right, fire: touch.fire, jump: touch.jump, onion: touch.onion }; },
   get keys() { return { left: keys.left, right: keys.right, shoot: keys.shoot }; },
