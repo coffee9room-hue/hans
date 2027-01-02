@@ -292,6 +292,17 @@
     player.y += (player.ty - player.y) * Math.min(1, dt * 16);
     if (invuln > 0) invuln -= dt;
 
+    // Subtle live exhaust smoke puffs behind rocket!
+    if (Math.random() < 0.65 && particles.length < 90) {
+      particles.push({
+        x: player.x + (Math.random() - 0.5) * 20, y: player.y + 115,
+        vx: (Math.random() - 0.5) * 28, vy: 180 + Math.random() * 110,
+        life: 0.28, max: 0.28,
+        c: Math.random() < 0.45 ? "#ffb703" : "rgba(255,255,255,0.75)",
+        sz: 6 + Math.random() * 8
+      });
+    }
+
     // Auto-fire with 3 DISTINCT weapon types!
     fireCd -= dt;
     if (fireCd <= 0) {
@@ -551,39 +562,56 @@
     if (mode === "cutscene") { drawCutscene(); ctx.restore(); return; }
     drawBackground();
 
-    // Enemies
+    // Enemies (fast GPU-safe hit flash — no ctx.filter!)
     for (const e of enemies) {
       const im = spr(e.kind);
       ctx.save(); ctx.translate(e.x, e.y);
-      if (e.hit > 0) ctx.filter = "brightness(1.8)";
+      if (e.hit > 0) ctx.globalAlpha = 0.55;
       if (im.complete && im.naturalWidth > 0) ctx.drawImage(im, -46, -42, 92, 84);
       ctx.restore();
     }
 
-    // Boss
+    // Boss (fast GPU-safe hit flash — no ctx.filter!)
     if (boss) {
       const im = spr(boss.key || "boss");
       ctx.save(); ctx.translate(boss.x, boss.y);
-      if (boss.hit > 0) ctx.filter = "brightness(1.7)";
+      if (boss.hit > 0) ctx.globalAlpha = 0.6;
       if (im.complete && im.naturalWidth > 0) ctx.drawImage(im, -155, -145, 310, 290);
       ctx.restore();
     }
 
-    // Items with bold colored badge circles so they pop!
+    // Items with bold colored badge circles + crisp vector label (never blank!)
     for (const it of items) {
       const col = it.kind === "laser" ? "#0284c7" : it.kind === "spread" ? "#ea580c" : it.kind === "normal" ? "#eab308" : "#16a34a";
-      const icon = it.kind === "laser" ? "⚡" : it.kind === "spread" ? "💥" : it.kind === "normal" ? "⭐" : "🍔";
+      const lbl = it.kind === "laser" ? "L" : it.kind === "spread" ? "5" : it.kind === "normal" ? "T" : "+";
       ctx.save();
       ctx.fillStyle = col; ctx.strokeStyle = "#fff"; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(it.x, it.y, 28, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.font = "30px system-ui"; ctx.textAlign = "center"; ctx.fillText(icon, it.x, it.y + 11);
+      ctx.beginPath(); ctx.arc(it.x, it.y, 26, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.font = "900 28px system-ui"; ctx.textAlign = "center";
+      ctx.fillText(lbl, it.x, it.y + 10);
       ctx.restore();
     }
 
-    // Bigger player rocket (1.35x!) + clearer Junyoung face inside window!
+    // Live animated rocket thruster flame + bigger rocket + clearer Junyoung face!
     if (mode === "play" || mode === "end") {
       ctx.save();
       if (invuln > 0 && Math.floor(performance.now()/60)%2 === 0) ctx.globalAlpha = 0.45;
+      // Flickering jet flames beneath main engine & side boosters!
+      const flick = 0.85 + Math.sin(performance.now() * 0.05) * 0.25 + Math.random() * 0.15;
+      const boost = (player.ty < player.y - 6) ? 1.25 : 1.0;
+      const fy = player.y + 92;
+      const drawFlame = (fx, fBaseY, fw, fh) => {
+        ctx.fillStyle = "#ff5a00";
+        ctx.beginPath(); ctx.ellipse(fx, fBaseY + fh*0.42*flick*boost, fw, fh*0.58*flick*boost, 0, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#ffd60a";
+        ctx.beginPath(); ctx.ellipse(fx, fBaseY + fh*0.28*flick*boost, fw*0.62, fh*0.40*flick*boost, 0, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#fffde0";
+        ctx.beginPath(); ctx.ellipse(fx, fBaseY + fh*0.14*flick*boost, fw*0.32, fh*0.22*flick*boost, 0, 0, Math.PI*2); ctx.fill();
+      };
+      drawFlame(player.x, fy, 18, 62);
+      drawFlame(player.x - 28, fy - 14, 9, 34);
+      drawFlame(player.x + 28, fy - 14, 9, 34);
+
       const im = spr("rocket");
       if (im.complete && im.naturalWidth > 0) ctx.drawImage(im, player.x - 49, player.y - 114, 98, 228);
       const pm = spr("pilot");
