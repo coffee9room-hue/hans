@@ -246,7 +246,7 @@
   let running = false, raf = 0, lastT = 0;
   let fighters = [], projectiles = [], particles = [], floatTexts = [], rings = [];
   let shake = 0, hitstop = 0, maxFlash = 0, bgDim = 0, ultBanner = null, chargeSoundCd = 0;
-  let keys = { left:false, right:false, jump:false, atk:false, chg:false };
+  let keys = { left:false, right:false, jump:false, atk:false, chg:false, atkTap:false };
 
   function makeFighter(charDef, x, facing, isCpu) {
     return {
@@ -283,7 +283,7 @@
     if (["ArrowLeft","KeyA"].includes(e.code)) keys.left = true;
     if (["ArrowRight","KeyD"].includes(e.code)) keys.right = true;
     if (["ArrowUp","KeyW","Space"].includes(e.code)) keys.jump = true;
-    if (["KeyJ","KeyZ"].includes(e.code)) keys.atk = true;
+    if (["KeyJ","KeyZ"].includes(e.code)) { keys.atk = true; keys.atkTap = true; }
     if (["KeyK","KeyX","ShiftLeft","ShiftRight"].includes(e.code)) keys.chg = true;
   });
   window.addEventListener("keyup", e => {
@@ -295,7 +295,7 @@
   });
   function bindTouch(id, key) {
     const el = document.getElementById(id);
-    const on = e => { e.preventDefault(); ensureAudio(); keys[key] = true; el.classList.add("holding"); };
+    const on = e => { e.preventDefault(); ensureAudio(); keys[key] = true; if (key === "atk") keys.atkTap = true; el.classList.add("holding"); };
     const off = e => { e.preventDefault(); keys[key] = false; el.classList.remove("holding"); };
     el.addEventListener("pointerdown", on);
     el.addEventListener("pointerup", off);
@@ -439,7 +439,8 @@
     let wantLeft = false, wantRight = false, wantJump = false, wantAtk = false, wantChg = false;
     if (!f.isCpu) {
       wantLeft = keys.left; wantRight = keys.right; wantJump = keys.jump;
-      wantAtk = keys.atk; wantChg = keys.chg;
+      wantAtk = keys.atk || keys.atkTap; wantChg = keys.chg;
+      keys.atkTap = false;
     } else {
       // Smart-fun CPU AI
       f.aiTimer -= dt;
