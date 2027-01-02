@@ -1,0 +1,41 @@
+/* 준영이의 꼬꼬 대파 히어로 — style.css */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%; overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, #4b2f6b 0%, #2a1740 70%, #1d0f2e 100%);
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  font-family: "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+body { position: fixed; inset: 0; }
+#wrap {
+  position: fixed; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+canvas#game {
+  display: block; touch-action: none; background: #bfeaff;
+  box-shadow: 0 12px 46px rgba(0, 0, 0, 0.55);
+  border-radius: 6px;
+  outline: none;
+}
+#rotateBanner {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 10;
+  display: none; justify-content: center; pointer-events: none;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.rb-box {
+  display: flex; align-items: center; gap: 10px;
+  background: rgba(36, 18, 56, 0.92); color: #fff;
+  padding: 7px 18px 9px; border-radius: 0 0 18px 18px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  max-width: 96vw;
+}
+.rb-text { display: flex; flex-direction: column; line-height: 1.25; }
+.rb-text b { font-size: 15px; font-weight: 800; }
+.rb-text small { font-size: 11px; opacity: 0.8; }
+.rb-phone { display: inline-block; font-size: 24px; animation: rotateHint 1.9s ease-in-out infinite; }
+@keyframes rotateHint {
+  0%, 18% { transform: rotate(0deg); }
+  62%, 100% { transform: rotate(90deg); }
+}
+noscript { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; padding: 24px; text-align: center; }
