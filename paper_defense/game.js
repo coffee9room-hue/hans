@@ -828,99 +828,37 @@ function drawBossArm(c, sx, sy, angle, pink, pinkDark){
   }
   c.restore();
 }
+/* 보스 3종 진짜 종이 오리기 스프라이트 (준영이 영상 기반!) */
+const BOSS_IMGS = {
+  pink: Object.assign(new Image(), { src: 'assets/boss_pink.png?v=22' }),
+  pacman: Object.assign(new Image(), { src: 'assets/boss_pacman.png?v=22' }),
+  zombie: Object.assign(new Image(), { src: 'assets/boss_zombie.png?v=22' })
+};
+const BOSS_NAMES = {
+  pink: '👑 핑크 뿔 대장',
+  pacman: '👑 왕이빨 팩맨 대장',
+  zombie: '👑 초록 거대 좀비'
+};
+function pickBossVariant(w){
+  const list = ['pink', 'pacman', 'zombie'];
+  return list[(Math.max(1, w) - 1) % list.length];
+}
 function drawBoss(c, e){
   const t = e.t;
   const roar = e.roarAnim || 0;
   const atk = e.attackAnim || 0;
   const lunge = atk > 0 ? Math.sin(atk * Math.PI) * 20 : 0;
-  const scaleAll = 1 + roar * 0.045;
+  const bob = Math.sin(t * 2.4) * 6;
+  const scaleAll = 1 + roar * 0.06 + Math.sin(t * 3.0) * 0.025;
+  const variant = e.variant || 'pink';
+  const img = BOSS_IMGS[variant] || BOSS_IMGS.pink;
   c.save();
-  c.translate(lunge, 0);
+  c.translate(lunge, bob);
   c.scale(scaleAll, scaleAll);
-  const pink = '#ff7fae', pinkDark = '#7a2b4a', pinkLight = '#ffc4d9';
-
-  /* 꼬리 */
-  shape(c, g => { g.moveTo(-92, -56); g.quadraticCurveTo(-150, -70, -166, -110); g.quadraticCurveTo(-140, -100, -128, -84); g.quadraticCurveTo(-120, -96, -118, -112); g.quadraticCurveTo(-104, -78, -82, -76); g.closePath(); }, pink, pinkDark, 3.4, 7);
-  /* 뒤쪽 팔 */
-  drawBossArm(c, -100, -128, Math.PI - 0.78 - Math.sin(t * 2.2) * 0.06 - roar * 0.2, pink, pinkDark);
-  /* 다리 */
-  for (const lx of [-56, 34]){
-    shape(c, g => rr(g, lx - 30, -34, 60, 34, 14), '#ef6c9d', pinkDark, 3.4, 7);
-    for (let k = 0; k < 3; k++){
-      shape(c, g => { const x0 = lx - 20 + k * 17; g.moveTo(x0, -2); g.lineTo(x0 + 6, 12); g.lineTo(x0 + 12, -2); g.closePath(); }, '#fffdf2', pinkDark, 2.6, 0);
-    }
+  if (img && img.complete && img.naturalWidth > 0){
+    const dw = 250, dh = dw * (img.naturalHeight / img.naturalWidth);
+    c.drawImage(img, -dw / 2, -dh + 12, dw, dh);
   }
-  /* 몸통 (털 가시 포함) */
-  const bodyPath = g => {
-    const cy = -118, rx = 108, ry = 106;
-    const from = Math.PI * 150 / 180, to = Math.PI * 30 / 180;
-    const N = 34;
-    g.moveTo(-88, -10);
-    g.quadraticCurveTo(-112, -54, Math.cos(from) * rx, cy + Math.sin(from) * ry);
-    for (let i = 1; i <= N; i++){
-      const a = lerp(from, to, i / N);
-      const spike = (i % 2 === 1) ? 1.15 : 1.0;
-      g.lineTo(Math.cos(a) * rx * spike, cy + Math.sin(a) * ry * spike);
-    }
-    g.quadraticCurveTo(112, -54, 88, -10);
-    g.quadraticCurveTo(40, 2, 0, 0);
-    g.quadraticCurveTo(-40, 2, -88, -10);
-    g.closePath();
-  };
-  shape(c, bodyPath, pink, pinkDark, 3.8, 8);
-  c.save(); c.beginPath(); bodyPath(c); c.clip();
-  c.strokeStyle = 'rgba(190, 60, 110, .22)'; c.lineWidth = 2.6; c.lineCap = 'round';
-  for (let i = 0; i < 34; i++){ const hx = -104 + ((i * 53) % 208), hy = -214 + ((i * 71) % 200); c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx + 14, hy + 12); c.stroke(); }
-  c.fillStyle = 'rgba(200, 70, 120, .18)'; c.beginPath(); c.ellipse(-30, -190, 90, 40, -0.1, 0, TAU); c.fill();
-  c.restore();
-
-  /* 배 */
-  shape(c, g => g.ellipse(0, -56, 64, 58, 0, 0, TAU), pinkLight, '#d96a95', 3, 0);
-  c.save(); c.strokeStyle = '#b04a76'; c.lineWidth = 2.8; c.lineCap = 'round';
-  c.beginPath(); c.moveTo(-7, -52); c.lineTo(7, -40); c.moveTo(7, -52); c.lineTo(-7, -40); c.stroke();
-  c.strokeStyle = 'rgba(230,120,160,.5)'; c.lineWidth = 2.2;
-  for (let i = 0; i < 6; i++){ c.beginPath(); c.moveTo(-40 + i * 15, -26 + (i % 2) * 8); c.lineTo(-30 + i * 15, -18 + (i % 2) * 8); c.stroke(); }
-  c.restore();
-
-  /* 뿔 */
-  drawBossHorn(c, -1); drawBossHorn(c, 1);
-
-  /* 눈 */
-  const eyes = [{ x: 18, y: -160, r: 24 }, { x: 64, y: -150, r: 19 }];
-  for (const ey of eyes){
-    shape(c, g => g.arc(ey.x, ey.y, ey.r, 0, TAU), '#ffffff', '#5a2036', 3.4, 0);
-    c.fillStyle = '#2f1524';
-    const look = Math.sin(t * 1.4) * 2;
-    c.beginPath(); c.arc(ey.x + 7 + look, ey.y + 2, ey.r * 0.36, 0, TAU); c.fill();
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(ey.x + 9 + look, ey.y - 3, ey.r * 0.13, 0, TAU); c.fill();
-  }
-  c.strokeStyle = '#4a1630'; c.lineWidth = 10; c.lineCap = 'round';
-  c.beginPath(); c.moveTo(-6, -190); c.lineTo(42, -172); c.stroke();
-  c.beginPath(); c.moveTo(52, -172); c.lineTo(88, -168); c.stroke();
-
-  /* 입 */
-  const mo = 1 + roar * 0.35 + Math.sin(t * 2.2 + 1) * 0.04 + (atk > 0 ? Math.sin(atk * Math.PI) * 0.25 : 0);
-  c.save();
-  c.translate(30, -92);
-  c.scale(1, mo);
-  const mouthPath = g => { g.moveTo(-58, -26); g.quadraticCurveTo(-4, -46, 58, -16); g.quadraticCurveTo(58, 12, 20, 30); g.quadraticCurveTo(-26, 40, -52, 18); g.closePath(); };
-  shape(c, mouthPath, '#6d1f36', '#5a2036', 3.4, 5);
-  c.save(); c.beginPath(); mouthPath(c); c.clip();
-  c.fillStyle = '#ff6f8f'; c.beginPath(); c.ellipse(2, 30, 40, 24, 0, 0, TAU); c.fill();
-  c.strokeStyle = '#d94a6e'; c.lineWidth = 3; c.beginPath(); c.moveTo(2, 16); c.lineTo(2, 40); c.stroke();
-  const upper = [[-44, -28], [-24, -33], [-4, -34], [16, -32], [34, -26], [48, -18]];
-  for (const [ux, uy] of upper){
-    shape(c, g => { g.moveTo(ux - 9, uy); g.lineTo(ux + 1, uy + 24); g.lineTo(ux + 11, uy + 3); g.closePath(); }, '#fffdf2', '#5a2036', 2.6, 0);
-  }
-  const lower = [[-40, 22], [-18, 28], [4, 30], [26, 28], [44, 20]];
-  for (const [lx2, ly2] of lower){
-    shape(c, g => { g.moveTo(lx2 - 9, ly2); g.lineTo(lx2 + 1, ly2 - 22); g.lineTo(lx2 + 10, ly2 - 2); g.closePath(); }, '#fffdf2', '#5a2036', 2.6, 0);
-  }
-  c.restore();
-  c.restore();
-
-  /* 앞팔 */
-  drawBossArm(c, 98, -128, 0.72 - Math.sin(t * 2.2) * 0.06 - atk * 0.9, pink, pinkDark);
   c.restore();
 }
 
@@ -1096,9 +1034,10 @@ function drawBossBars(c){
   }
   if (boss){
     drawBar(c, W / 2, y + 13, 590, 28, boss.hp / boss.maxHp, '#ff5f9e');
+    const bName = BOSS_NAMES[boss.variant || 'pink'] || '👑 핑크 뿔 대장';
     c.save(); c.font = `900 18px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.lineJoin = 'round'; c.lineWidth = 6; c.strokeStyle = '#ffffff'; c.strokeText('👑 핑크 뿔 대장', W / 2, y + 14);
-    c.fillStyle = '#7a2545'; c.fillText('👑 핑크 뿔 대장', W / 2, y + 14); c.restore();
+    c.lineJoin = 'round'; c.lineWidth = 6; c.strokeStyle = '#ffffff'; c.strokeText(bName, W / 2, y + 14);
+    c.fillStyle = '#7a2545'; c.fillText(bName, W / 2, y + 14); c.restore();
   }
 }
 
@@ -1383,13 +1322,14 @@ function buildWave(n){
   const q = [];
   const add = (t, kind) => q.push({ t, kind });
   if (n === 1){
-    /* 웨이브 1 — 젤리 16마리가 촘촘히 + 벌 4마리 (일부는 지상까지 내려와 칼 스틱맨이 활약) */
+    /* 웨이브 1 — 젤리 16마리 + 벌 4마리 + 1호 보스(핑크 뿔 대장) */
     for (let i = 0; i < 16; i++) add(0.3 + i * 1.0, 'jelly');
     [3.0, 7.5, 12.0, 16.5].forEach(t => add(t, 'bee'));
+    add(12.5, 'boss');
   } else if (n === 2){
     for (let i = 0; i < 20; i++) add(0.4 + i * 0.88, 'jelly');
     [2.2, 6.5, 10.5, 14.5, 18.5, 21.5].forEach(t => add(t, 'bee'));
-    add(8, 'pacman');
+    add(8, 'boss');
     [19.0, 20.5, 22.0, 23.5].forEach(t => add(t, 'jelly'));
   } else if (n === 3){
     for (let i = 0; i < 12; i++) add(0.4 + i * 1.0, 'jelly');
@@ -1425,9 +1365,12 @@ function spawnEnemy(kind, opts){
     roarAnim: 0, dead: false, col: null
   };
   e.x = clamp(e.baseX, 46, W - 46);
-  if (kind === 'boss' && !opts.quiet){
-    showBanner('핑크 뿔 대장 등장!!', 2000);
-    Sound.fx.roar(); addShake(11);
+  if (kind === 'boss'){
+    e.variant = opts.variant || pickBossVariant(state.wave);
+    if (!opts.quiet){
+      showBanner(`${BOSS_NAMES[e.variant]} 등장!!`, 2000);
+      Sound.fx.roar(); addShake(11);
+    }
   }
   enemies.push(e);
   return e;
@@ -1534,10 +1477,10 @@ function summon(kind){
   if (kind === 'whale'){
     if (state.gold < UNIT_COST.whale || whales.length >= 1){ deny(kind); return null; }
     state.gold -= UNIT_COST.whale;
-    whales.push({ x: 172, y: 842, t: 0, seed: rand(100), cd: 1.1, atkAnim: 0 });
+    whales.push({ x: 172, y: 842, t: 0, seed: rand(100), cd: 1.1, atkAnim: 0, life: 18, maxLife: 18 });
     Sound.fx.place();
     spawnPuff(172, 842, 8, '#cfeeff');
-    addPopup(172, 742, '고래 물대포 출동!', '#1a8cd8', 1.05, 22);
+    addPopup(172, 742, '고래 물대포 출동! (18초)', '#1a8cd8', 1.15, 22);
     flashButton(kind, 'ok');
     return true;
   }
@@ -1767,8 +1710,16 @@ function updateDefenders(dt){
 }
 
 function updateWhale(dt){
-  for (const wl of whales){
+  for (let i = whales.length - 1; i >= 0; i--){
+    const wl = whales[i];
     wl.t += dt;
+    wl.life -= dt;
+    if (wl.life <= 0){
+      spawnPuff(wl.x, wl.y, 12, '#bfe9ff');
+      addPopup(wl.x, wl.y - 60, '🐳 고래 퇴근!', '#1a8cd8', 1.1, 22);
+      whales.splice(i, 1);
+      continue;
+    }
     if (wl.atkAnim > 0) wl.atkAnim = Math.max(0, wl.atkAnim - dt / 0.9);
     wl.cd -= dt;
     if (wl.cd <= 0 && anyAirEnemy()){
@@ -2078,11 +2029,14 @@ function render(tsec){
   drawCloud(c, ((tsec * 15 + 380) % (W + 320)) - 160, 760, 0.34);
   c.restore();
 
-  /* 🐳 고래 (하늘) */
+  /* 🐳 고래 (하늘) + 남은 시간 타이머 바 */
   for (const wl of whales){
     c.save(); c.translate(wl.x, wl.y); c.scale(0.72, 0.72);
     drawWhale(c, 0, 0, wl.t, wl.seed, wl.atkAnim > 0.5);
     c.restore();
+    if (wl.maxLife){
+      drawBar(c, wl.x, wl.y - 72, 110, 11, clamp(wl.life / wl.maxLife, 0, 1), '#28b7ff');
+    }
   }
 
   /* 공중의 적 (높은 것부터) */
