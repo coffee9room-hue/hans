@@ -28,6 +28,17 @@
   #btnTurret{right:calc(max(16px,env(safe-area-inset-right)) + 92px);border:3px solid #bfdbfe;background:radial-gradient(circle at 35% 30%,#93c5fd,#1d4ed8)}
   #btnTurret:active{transform:translateY(3px)}
   #btnTurret.back{border-color:#fdba74;background:radial-gradient(circle at 35% 30%,#fdba74,#c2410c)}
+  /* v2.0 피날레: ⚡ 연타!! 버튼 (맞대결 동안만 표시) */
+  #btnClash{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));z-index:26;display:flex;align-items:center;justify-content:center;gap:10px;
+    width:min(62vw,320px);height:98px;border-radius:999px;border:5px solid #fff7cc;color:#3b1e00;font-weight:900;font-size:clamp(26px,5vw,42px);letter-spacing:1px;cursor:pointer;
+    background:radial-gradient(circle at 35% 28%,#fff9c4,#ffd23e 45%,#ff8a00);
+    box-shadow:0 10px 0 #b45309,0 16px 34px rgba(0,0,0,.55),0 0 40px rgba(255,190,60,.6);
+    opacity:0;transform:translateX(-50%) translateY(26px) scale(.9);pointer-events:none;transition:opacity .14s ease,transform .14s ease;
+    text-shadow:0 2px 0 rgba(255,255,255,.5)}
+  body.clash #btnClash{opacity:1;transform:translateX(-50%) translateY(0) scale(1);pointer-events:auto;animation:clashPulse .45s ease-in-out infinite alternate}
+  #btnClash:active{transform:translateX(-50%) translateY(5px) scale(.95)}
+  @keyframes clashPulse{from{box-shadow:0 10px 0 #b45309,0 16px 34px rgba(0,0,0,.55),0 0 26px rgba(255,190,60,.45)}to{box-shadow:0 10px 0 #b45309,0 16px 34px rgba(0,0,0,.55),0 0 62px rgba(255,226,90,.95)}}
+  body.clash .ctl{display:none}
   .overlay{position:fixed;inset:0;z-index:15;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;color:#fff}
   .overlay.show{display:flex}
   #titleOverlay{background:linear-gradient(180deg,rgba(20,12,40,.42),rgba(20,12,40,.66))}
@@ -67,6 +78,7 @@
 
 <button class="ctl" id="btnJump" aria-label="점프"><span class="ic">⬆️</span><b>점프</b></button>
 <button class="ctl" id="btnTurret" aria-label="포탑 앞뒤 전환"><span class="ic">🔄</span><span>포탑 <b id="turretLabel">앞 →</b></span></button>
+<button id="btnClash" aria-label="연타"><span>⚡</span><span>연타!!</span></button>
 
 <div class="overlay show" id="titleOverlay">
   <div class="ov-card">
@@ -79,9 +91,11 @@
     <p><b>1막</b> 빨간 로켓 트럭이 장애물을 쏜다! 피하면서 <b>🔨 망치</b>를 잡으면…<br>
        <b>2막</b> 총 달린 터보 카로 변신! 망치로 <b>Lv.1 → Lv.2 → Lv.3 MAX</b> 강화!<br>
        <b>3막</b> 로켓 돌진 · 폭탄 · 거대 점프 쾅! 정면 대결에서 이겨라!<br>
+       <b>피날레</b> 보스 에너지가 다하면 <b>⚡ 연타!! 맞대결</b> — 서로 총알을 쏴요. <b>빨리 연타</b>해서 밀어내면 부품이 쾅쾅 터져요!<br>
        악당은 <b>앞(→)과 뒤(←)</b> 양쪽에서 와요. <b>🔄 포탑 앞↔뒤</b>를 꼭 바꿔 보세요!</p>
     <button class="start-btn" id="btnStart">🚗 출발!</button>
     <div class="help">PC: ←→ / A·D 이동 · ↑ / W / Space 점프 · <b>Q·F·Tab 포탑 앞↔뒤</b> · M 음소거 · P 멈춤 · V 스킨<br>
+      피날레 ⚡ 연타: <b>Space·Enter·J 또는 화면 클릭</b> · 폰은 <b>⚡ 연타!! 버튼 / 화면 아무 데나 톡톡</b><br>
       폰: 화면 아무 데나 <b>드래그</b>하면 차가 손가락 안 가리게 따라와요 · ⬆️ 점프 · 🔄 포탑</div>
     <div class="best-line" id="bestLine">🏆 최고 점수: 0</div>
   </div>
@@ -101,7 +115,7 @@
     <p id="endSub"></p>
     <div class="score-line" id="endScore"></div>
     <button class="start-btn" id="btnRetry">🔄 다시 하기</button>
-    <div class="help">1막 피하기 → 2막 🔨 변신·강화 → 3막 정면 대결!</div>
+    <div class="help">1막 피하기 → 2막 🔨 변신·강화 → 3막 정면 대결 → ⚡ 연타 맞대결 → 💥 부품 분리!</div>
   </div>
 </div>
 
@@ -146,6 +160,11 @@ const WARN_T = 0.9;
 const BOSS_MAX = 260, ACT3_HP = 130;
 const CW_BASE = 206, CW_UP = 252, CW_BOSS = 330, CW_HAMMER = 60;
 const P_MIN_X = 130, P_MAX_X = 700;
+// v2.0 피날레: 최후의 총알 맞대결(연타) 설정
+const CLASH = { HP: 25, PX: 240, BX: 1040, CY: GROUND - 172, TAP: 0.055, DRAIN: 0.11, DRAIN_HI: 0.04, HI: 0.7, START: 0.5, WIN_T: 3.0 };
+// v2.0 앞범퍼 톱니 근접 공격 + 2초 뒤 보스 급회피
+const SAW = { DUR: 2.0, TICK: 0.25, NEAR: 95, DMG: [3, 4], DODGE_CD: 1.2, DODGE_DUR: 1.15, DODGE_PEAK: 1215 };
+const CLASH_WORDS = ['쾅!', '파직!', '콰앙!', '밀어!', '쾅쾅!', '번쩍!', '지지직!', '갈겨!', '밀어내라!'];
 
 const ITEM_DEF = {
   hammer:  { name: '🔨 망치',        color: '#f59e0b' },
@@ -278,6 +297,11 @@ const S = {
   warnings: [], parachute: null, contactCd: 0, scrollX: 0, hintT: 0,
   skinApplied: 0, // 스킨 전환이 실제 렌더에 반영됐는지 표시(디버그용)
   events: [],
+  clash: null,               // v2.0 최후의 총알 맞대결 상태(활성 중에만 객체)
+  hitstop: 0,                // 클래시 승리 순간 0.15초 히트스톱
+  endReason: '',             // 'clash' = 연타에 밀려 패배
+  keepPlayer: false, bossGone: false, bossSpawned: false,
+  saw: { active: false, hold: 0, tick: 0, cd: 0, hits: 0, sparkT: 0, popT: 0 },
 };
 function ev(name) { S.events.push(name + '@' + S.t.toFixed(2)); if (S.events.length > 300) S.events.shift(); }
 const P = {
@@ -290,9 +314,14 @@ const P = {
 const B = {
   x: 1040, baseX: 1040, hp: BOSS_MAX, jumpH: 0, flashA: 0,
   react: { name: 'IDLE', t: 0 },
-  atk: { pattern: null, phase: 'IDLE', t: 0, dur: 0, fired: false, startX: 0, targetX: 0 }
+  atk: { pattern: null, phase: 'IDLE', t: 0, dur: 0, fired: false, startX: 0, targetX: 0 },
+  dodge: { active: false, t: 0, dur: 0, fromX: 0, peakX: SAW.DODGE_PEAK, cd: 0 }
 };
 let bullets = [], obstacles = [], items = [], coins = [], particles = [], texts = [], bombs = [], shockwaves = [];
+let parts = [];   // v2.0 부품 분리 엔딩 파츠
+let fireballs = []; // v2.0 폭발 화염구
+const newDodge = () => ({ active: false, t: 0, dur: 0, fromX: 0, peakX: SAW.DODGE_PEAK, cd: 0 });
+const newSaw = () => ({ active: false, hold: 0, tick: 0, cd: 0, hits: 0, sparkT: 0, popT: 0 });
 
 // 저장값 불러오기
 (function loadSave() {
@@ -347,6 +376,10 @@ function resetGame() {
   S.banner = null; S.shake = 0; S.flashA = 0; S.parachute = null; S.contactCd = 0; S.newRecord = false;
   S.volleyTimer = 1.6; S.rearTimer = 3.4; S.hammerTimer = 4.0; S.itemTimer = 3.2; S.patternTimer = 0.9; S.patternIdx = 0; S.hintT = 0;
   S.warnings.length = 0; S.events.length = 0;
+  S.clash = null; S.hitstop = 0; S.endReason = ''; S.keepPlayer = false; S.bossGone = false; S.bossSpawned = false;
+  S.saw = newSaw();
+  parts.length = 0; fireballs.length = 0;
+  document.body.classList.remove('clash');
   P.x = 260; P.tx = 260; P.y = 0; P.vy = 0; P.onGround = true; P.hp = 3; P.maxHp = 3;
   P.upgrade = 0; P.turretDir = 1; P.turretVis = 0; P.fireCd = 0; P.react = { name: 'IDLE', t: 0 };
   P.flashMuzzle = 0; P.invuln = 0; P.knockX = 0; P.knockV = 0; P.knockDir = 1; P.sqX = 1; P.sqY = 1; P.flashA = 0;
@@ -354,6 +387,7 @@ function resetGame() {
   B.x = 1040; B.baseX = 1040; B.hp = BOSS_MAX; B.jumpH = 0; B.flashA = 0;
   B.react = { name: 'IDLE', t: 0 };
   B.atk = { pattern: null, phase: 'IDLE', t: 0, dur: 0, fired: false, startX: 0, targetX: 0 };
+  B.dodge = newDodge();
   bullets.length = 0; obstacles.length = 0; items.length = 0; coins.length = 0; particles.length = 0; texts.length = 0; bombs.length = 0; shockwaves.length = 0;
   updateTurretUI();
 }
@@ -376,6 +410,7 @@ function pauseGame() {
   if (S.state !== 'playing' || S.finished) return;
   S.state = 'paused';
   document.body.classList.remove('inplay');
+  document.body.classList.remove('clash');
   el('pauseOverlay').classList.add('show');
   syncBgm();
 }
@@ -385,6 +420,7 @@ function resumeGame() {
   document.body.classList.remove('inplay');
   el('pauseOverlay').classList.remove('show');
   document.body.classList.add('inplay');
+  if (S.clash && S.clash.active) document.body.classList.add('clash');
   ensureAudio(); syncBgm();
 }
 function togglePause() {
@@ -397,10 +433,13 @@ function saveBest() {
 }
 function showEnd(win) {
   S.endWin = !!win;
-  el('endTitle').textContent = win ? '🎉 승리! 터보 옐로우 대승!' : '😵 앗! 부서졌어요!';
+  document.body.classList.remove('clash');
+  el('endTitle').textContent = win ? '🎉 승리! 터보 옐로우 대승!' : (S.endReason === 'clash' ? '⚡ 아앗! 밀려버렸어요!' : '😵 앗! 부서졌어요!');
   el('endSub').innerHTML = win
-    ? '빨간 로켓 트럭 격파! <b>핑크 악당은 낙하산을 타고 도망쳤어요</b> 🪂'
-    : '다시 도전해서 <b>빨간 로켓 트럭</b>을 물리쳐요! (1막 피하기 → 🔨 망치 → 3막 대결)';
+    ? '빨간 로켓 트럭을 맞대결에서 밀어내고 부품까지 쾅쾅 터뜨렸어요! <b>핑크 악당은 낙하산을 타고 도망쳤어요</b> 🪂'
+    : (S.endReason === 'clash'
+      ? '⚡ 연타가 조금 부족했어요! <b>⚡ 연타!!</b> 버튼(또는 Space·화면 톡톡)을 더 빠르게 눌러 밀어내요!'
+      : '다시 도전해서 <b>빨간 로켓 트럭</b>을 물리쳐요! (1막 피하기 → 🔨 망치 → 3막 대결 → ⚡ 연타 맞대결)');
   el('endScore').innerHTML = '점수 <b>' + S.score.toLocaleString() + '</b> · 최고 <b>' + S.best.toLocaleString() + '</b>' + (S.newRecord ? ' 🏆 신기록!' : '');
   el('endOverlay').classList.add('show');
   document.body.classList.remove('inplay');
@@ -418,42 +457,379 @@ function gameOver() {
 function startVictory() {
   if (S.finished) return;
   S.finished = true; S.endT = 0; S.endStage = 0;
+  S.bossSpawned = false; S.keepPlayer = true;
   ev('victory:start');
   S.banner = null;
   P.react = { name: 'IDLE', t: 0 }; P.invuln = 0; P.knockX = 0; P.knockV = 0; P.flashA = 0; P.flashMuzzle = 0;
   P.shield = 0; P.shieldHits = 0; P.booster = 0; P.magnet = 0;
-  S.shake = 26; S.flashA = 0.9; S.flashCol = '#ffffff';
-  S.warnings.length = 0; bombs.length = 0; shockwaves.length = 0; bullets.length = 0;
+  S.shake = Math.max(S.shake, 30); S.flashA = Math.max(S.flashA, 0.95); S.flashCol = '#ffffff';
+  S.warnings.length = 0; bombs.length = 0; shockwaves.length = 0; bullets.length = 0; obstacles.length = 0; items.length = 0;
   B.atk = { pattern: null, phase: 'IDLE', t: 0, dur: 0, fired: false, startX: 0, targetX: 0 };
+  B.dodge = newDodge();
   B.jumpH = 0;
   bgm.pause();                                   // 엔딩: BGM 정지
   tone(160, 0.55, 'sawtooth', 0.12, -120);
-  popup(B.x - 20, GROUND - 240, '💥 꽝!!', '#ffe066', 64, 1.5);
-  for (let i = 0; i < 30; i++) sparkBurst(B.x + rand(-120, 120), GROUND - rand(40, 290), pick(['#ffe066', '#ff9f43', '#ff5a5a', '#ffffff']), 1);
+  tone(980, 0.25, 'triangle', 0.07, -600);
+}
+/* v2.0 보스 부품 분리 파츠 정의 (원본 car_red_boss.png 를 픽셀 단위로 크롭: [x, y, w, h] + 발사 속도) */
+const PART_DEFS = {
+  illust: [
+    { name: 'wheelF', r: [12, 248, 120, 114],  vx: -240, vy: -560, vr: 8 },
+    { name: 'wheelR', r: [236, 240, 118, 118], vx: 130,  vy: -560, vr: -7 },
+    { name: 'strutF', r: [42, 190, 66, 72],    vx: -150, vy: -900, vr: 9 },
+    { name: 'strutR', r: [232, 186, 98, 66],   vx: 160,  vy: -880, vr: -8 },
+    { name: 'nozzle', r: [398, 80, 110, 116],  vx: 120,  vy: -760, vr: 5, flame: true },
+    { name: 'bodyF',  r: [0, 55, 208, 160],    vx: -330, vy: -620, vr: -3.0 },
+    { name: 'bodyR',  r: [205, 60, 200, 155],  vx: 110,  vy: -700, vr: 3.2 },
+    { name: 'canopy', r: [128, 2, 90, 78],     vx: 40,   vy: -760, vr: 4.2 }
+  ],
+  sketch: [
+    { name: 'wheelF', r: [30, 250, 120, 102],  vx: -240, vy: -560, vr: 8 },
+    { name: 'wheelR', r: [228, 248, 122, 104], vx: 130,  vy: -560, vr: -7 },
+    { name: 'strutF', r: [68, 195, 57, 85],    vx: -150, vy: -900, vr: 9 },
+    { name: 'strutR', r: [245, 190, 70, 80],   vx: 160,  vy: -880, vr: -8 },
+    { name: 'nozzle', r: [388, 98, 110, 102],  vx: 120,  vy: -760, vr: 5, flame: true },
+    { name: 'bodyF',  r: [10, 62, 180, 153],   vx: -330, vy: -620, vr: -3.0 },
+    { name: 'bodyR',  r: [185, 66, 225, 149],  vx: 110,  vy: -700, vr: 3.2 },
+    { name: 'canopy', r: [148, 30, 80, 66],    vx: 40,   vy: -760, vr: 4.2 }
+  ]
+};
+function spawnBossParts() {
+  const sk = S.skin, f = FIT[sk].car_red_boss;
+  const defs = PART_DEFS[sk] || PART_DEFS.illust;
+  const CW = CW_BOSS;
+  const dw = CW / f.cw, dh = dw * f.h / f.w;
+  const ix = B.x - f.cx * dw, iy = GROUND - B.jumpH - f.bottom * dh;
+  const k = dw / f.w;
+  parts.length = 0;
+  for (const d of defs) {
+    parts.push({
+      name: d.name, sx: d.r[0], sy: d.r[1], sw: d.r[2], sh: d.r[3],
+      x: ix + (d.r[0] + d.r[2] / 2) * k, y: iy + (d.r[1] + d.r[3] / 2) * k,
+      vx: d.vx + rand(-40, 40), vy: d.vy + rand(-60, 60), rot: 0, vr: d.vr, scale: k,
+      rest: false, t: 0, flame: !!d.flame, trail: 0
+    });
+  }
+  ev('parts:' + parts.length);
+}
+function updateParts(dt) {
+  if (!parts.length) return;
+  for (const p of parts) {
+    p.t += dt;
+    if (p.rest) continue;
+    p.vy += 1150 * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+    p.trail -= dt;
+    if (p.trail <= 0) {
+      p.trail = 0.05;
+      particles.push({ kind: 'smoke', x: p.x + rand(-8, 8), y: p.y + rand(-8, 8), vx: rand(-30, 30) - p.vx * 0.08, vy: rand(-50, 0), life: rand(0.35, 0.7), max: 0.7, c: p.name === 'nozzle' ? '#ffcf8a' : '#d8d2c8', sz: rand(10, 20), g: -20 });
+    }
+    const floor = GROUND - p.sh * p.scale * 0.42;
+    if (p.y >= floor) {
+      p.y = floor;
+      const hit = Math.abs(p.vy);
+      p.vy = -p.vy * 0.42; p.vx *= 0.7; p.vr *= 0.55;
+      if (hit < 150 || Math.abs(p.vy) < 110) { p.vy = 0; p.vx = 0; p.vr = 0; p.rest = true; }
+      else { smokeBurst(p.x, floor - 6, 1); S.shake = Math.max(S.shake, Math.min(9, hit * 0.012)); tone(rand(80, 130), 0.1, 'square', 0.035, -40); }
+    }
+    if (p.x < -240 || p.x > VW + 240) { p.vy = 0; p.vx = 0; p.vr = 0; p.rest = true; }
+  }
+}
+function drawParts() {
+  if (!parts.length) return;
+  const sk = S.skin, src = SPR[sk].car_red_boss;
+  if (!src || !src.ok) return;
+  for (const p of parts) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.scale(p.scale, p.scale);
+    ctx.drawImage(src.img, p.sx, p.sy, p.sw, p.sh, -p.sw / 2, -p.sh / 2, p.sw, p.sh);
+    if (p.flame && p.t < 1.5) {
+      // 로켓 부스터 노즐: 불꽃을 뿜으며 날아간다
+      const a = clamp(1 - p.t / 1.5, 0, 1);
+      const L = (0.85 + 0.28 * Math.sin(S.t * 42)) * p.sw * (0.7 + 0.7 * a);
+      const H = p.sh * 0.42;
+      const g = ctx.createLinearGradient(p.sw / 2, 0, p.sw / 2 + L, 0);
+      g.addColorStop(0, 'rgba(255,255,255,' + (0.95 * a) + ')');
+      g.addColorStop(0.25, 'rgba(255,224,102,' + a + ')');
+      g.addColorStop(0.6, 'rgba(255,120,40,' + (0.8 * a) + ')');
+      g.addColorStop(1, 'rgba(255,60,60,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(p.sw / 2 - 8, -H * 0.5);
+      ctx.quadraticCurveTo(p.sw / 2 + L * 0.5, -H, p.sw / 2 + L, 0);
+      ctx.quadraticCurveTo(p.sw / 2 + L * 0.5, H, p.sw / 2 - 8, H * 0.5);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+function updateFireballs(dt) {
+  for (let i = fireballs.length - 1; i >= 0; i--) {
+    const f = fireballs[i];
+    f.t += dt;
+    if (f.t > f.dur) fireballs.splice(i, 1);
+  }
+}
+function drawFireballs() {
+  for (const f of fireballs) {
+    if (f.t < 0) continue;
+    const k = clamp(f.t / f.dur, 0, 1);
+    const R = lerp(f.r0, f.r1, easeOut(k));
+    const a = 1 - k;
+    ctx.save();
+    ctx.translate(f.x, f.y); ctx.rotate(f.rot + f.t * 2.6);
+    // 불꽃 빛(더하기 합성 — 뒤의 파츠를 뿌옇게 덮지 않음)
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
+    const g = ctx.createRadialGradient(0, 0, R * 0.08, 0, 0, R);
+    g.addColorStop(0, 'rgba(255,250,220,0.95)');
+    g.addColorStop(0.3, 'rgba(255,215,80,0.8)');
+    g.addColorStop(0.62, 'rgba(255,110,30,0.55)');
+    g.addColorStop(1, 'rgba(220,40,40,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+    ctx.restore();
+    // 회전하는 불꽃 별
+    ctx.globalAlpha = a;
+    ctx.beginPath();
+    const n = 11;
+    for (let i = 0; i < n * 2; i++) {
+      const ang = (i / (n * 2)) * TAU;
+      const rr = i % 2 ? R * 0.5 : R * (0.96 + 0.08 * Math.sin(f.t * 46 + i));
+      const px = Math.cos(ang) * rr, py = Math.sin(ang) * rr;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,170,40,0.55)'; ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,246,200,0.85)'; ctx.stroke();
+    ctx.restore();
+  }
 }
 function updateEnding(dt) {
   S.endT += dt;
+  updateFireballs(dt);
   if (B.flashA > 0) B.flashA = Math.max(0, B.flashA - dt * 4);
-  // 연쇄 폭발
-  while (S.endStage < 7 && S.endT > 0.08 + S.endStage * 0.11) {
+  if (!S.bossSpawned) {
+    // 1차 대폭발 → 차체가 파츠로 쪼개져 튕겨 나간다
+    S.bossSpawned = true; S.bossGone = true;
+    spawnBossParts();
+    ev('victory:parts');
+    fireballs.push({ x: B.x, y: GROUND - 165, t: -0.02, dur: 0.55, r0: 70, r1: 290, rot: 0.2 });
+    fireballs.push({ x: B.x - 95, y: GROUND - 235, t: -0.10, dur: 0.45, r0: 45, r1: 200, rot: 1.1 });
+    fireballs.push({ x: B.x + 95, y: GROUND - 95, t: -0.16, dur: 0.45, r0: 45, r1: 215, rot: 2.3 });
+    popup(B.x - 24, GROUND - 300, '💥 꽝!!', '#ffe066', 76, 1.0);
+    for (let i = 0; i < 34; i++) sparkBurst(B.x + rand(-140, 140), GROUND - rand(40, 300), pick(['#ffe066', '#ff9f43', '#ff5a5a', '#ffffff']), 1);
+    smokeBurst(B.x, GROUND - 120, 4);
+    S.shake = Math.max(S.shake, 28);
+    tone(90, 0.5, 'sawtooth', 0.12, -50);
+  }
+  // 3연쇄 폭발
+  while (S.endStage < 7 && S.endT > 0.06 + S.endStage * 0.1) {
     S.endStage++;
-    const ex = B.x + rand(-110, 110), ey = GROUND - rand(60, 280);
+    const ex = B.x + rand(-130, 130), ey = GROUND - rand(60, 280);
     sparkBurst(ex, ey, pick(['#ffe066', '#ff9f43', '#ff6b6b', '#ffffff']), 2);
-    smokeBurst(ex, ey, 2);
+    smokeBurst(ex, ey, 1);
     S.shake = Math.max(S.shake, 12);
     tone(rand(70, 130), 0.25, 'sawtooth', 0.09, -50);
+    if (S.endStage === 2) popup(B.x - 170, GROUND - 250, '쾅!!', '#ffd23e', 46, 0.7);
+    if (S.endStage === 4) popup(B.x + 150, GROUND - 190, '콰광!!', '#ff9f43', 46, 0.7);
   }
-  if (S.endT >= 0.86 && !S.parachute) {
-    S.parachute = { x: B.x - 10, y: GROUND - 290, vy: 78, t: 0, landed: false };
+  if (S.endT >= 0.42 && !S.parachute) {
+    // 핑크 악당: 위로 둥실 튕겼다가 낙하산 펴고 천천히 내려온다
+    S.parachute = { x: B.x - 30, y: GROUND - 220, vy: -640, vx: -26, t: 0, landed: false };
     ev('victory:parachute');
     tone(700, 0.2, 'triangle', 0.06, -300); tone(980, 0.3, 'triangle', 0.05, -200);
   }
-  if (S.endT >= 3.25 && S.state === 'playing') {
+  if (S.endT >= CLASH.WIN_T && S.state === 'playing') {
     S.state = 'victory';
     ev('victory:overlay');
     saveBest();
     showEnd(true);
   }
+}
+/* ══════════════════════════════════════════════════════════════
+   v2.0 피날레: 최후의 총알 맞대결 (연타)
+   ══════════════════════════════════════════════════════════════ */
+function clashX() {
+  const c = S.clash; const pos = c ? clamp(c.pos, 0, 1) : 0.5;
+  return lerp(P.x + 150, B.x - 160, pos);
+}
+function enterClash() {
+  if (S.clash && S.clash.active) return;
+  if (S.state !== 'playing' || S.finished) return;
+  if (S.act < 3) { S.act = 3; S.actT = 0; }
+  ev('clash:enter');
+  S.clash = { active: true, pos: CLASH.START, t: 0, hitFlash: 0, coreR: 1, combo: 0, win: false, rings: [], sparkT: 0, ringT: 0, wordT: 0.25, sfxT: 0 };
+  S.saw = newSaw(); S.saw.cd = 1.5;
+  B.dodge = newDodge();
+  obstacles.length = 0; bombs.length = 0; shockwaves.length = 0; S.warnings.length = 0;
+  items.length = 0; coins.length = 0; bullets.length = 0;
+  B.atk = { pattern: null, phase: 'IDLE', t: 0, dur: 0, fired: false, startX: B.x, targetX: 0 };
+  B.jumpH = 0; B.react = { name: 'IDLE', t: 0 }; B.flashA = 0.6;
+  B.x = CLASH.BX; B.baseX = CLASH.BX; B.hp = Math.max(1, Math.min(B.hp, CLASH.HP));
+  P.x = CLASH.PX; P.tx = CLASH.PX; P.y = 0; P.vy = 0; P.onGround = true; P.knockX = 0; P.knockV = 0;
+  P.react = { name: 'IDLE', t: 0 }; P.invuln = 0; P.flashA = 0; P.flashMuzzle = 0;
+  P.shield = 0; P.shieldHits = 0; P.booster = 0; P.magnet = 0;
+  if (P.upgrade < 1) P.upgrade = 1;
+  P.turretDir = 1; P.turretVis = 0; updateTurretUI();
+  dragId = null;
+  document.body.classList.add('clash');
+  S.flashA = 0.55; S.flashCol = '#fff7cc'; S.shake = 18;
+  setBanner('⚡ 최후의 총알 맞대결!!', '⚡ 연타!! 로 밀어내라!', 2.2);
+  tone(220, 0.5, 'sawtooth', 0.09, -80); tone(880, 0.2, 'square', 0.06, 240);
+}
+function clashTap() {
+  const c = S.clash;
+  if (!c || !c.active || S.finished || S.state !== 'playing' || S.hitstop > 0) return;
+  ensureAudio();
+  c.pos = Math.min(1, c.pos + CLASH.TAP);
+  c.hitFlash = 1; c.coreR = 1.3; c.combo++;
+  const cx = clashX(), cy = CLASH.CY;
+  c.rings.push({ life: 0.55, max: 0.55, r0: 70, r1: 350, c: '#ffffff' });
+  c.rings.push({ life: 0.45, max: 0.45, r0: 40, r1: 240, c: '#ffe066' });
+  S.shake = Math.max(S.shake, 6.5);
+  P.flashMuzzle = 0.09;
+  for (let i = 0; i < 9; i++) {
+    const a = rand(0, TAU), sp = rand(240, 800);
+    particles.push({ kind: 'spark', x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.2, 0.45), max: 0.45, c: pick(['#ffffff', '#fff7cc', '#ffd23e', '#ff9f43']), sz: rand(3, 7), g: 300 });
+  }
+  const f = 360 + Math.min(1, c.pos) * 460 + (c.combo % 6) * 36;
+  tone(f, 0.06, 'square', 0.055, 220);
+  ev('clash:tap');
+  if (c.pos >= 1) { c.pos = 1; clashWin(); }
+}
+function clashWin() {
+  const c = S.clash; if (!c || c.win) return;
+  c.win = true; c.active = false;
+  document.body.classList.remove('clash');
+  ev('clash:win');
+  S.hitstop = 0.15;
+  S.flashA = 1; S.flashCol = '#ffffff'; S.shake = 36;
+  tone(1480, 0.18, 'triangle', 0.08, -900); tone(220, 0.5, 'sawtooth', 0.1, -150);
+  startVictory();
+  S.flashA = 1; S.flashCol = '#ffffff'; S.shake = 36;
+}
+function clashLose() {
+  const c = S.clash; if (!c) return;
+  c.active = false; c.win = false;
+  document.body.classList.remove('clash');
+  ev('clash:lose');
+  S.endReason = 'clash';
+  P.hp = 0;
+  S.flashA = 0.5; S.flashCol = '#ff4d4d';
+  tone(180, 0.5, 'sawtooth', 0.1, -120);
+  gameOver();
+}
+function updateClash(dt) {
+  const c = S.clash; if (!c || !c.active) return;
+  c.t += dt;
+  c.hitFlash = Math.max(0, c.hitFlash - dt * 4.5);
+  c.coreR += (1 - c.coreR) * Math.min(1, dt * 12);
+  if (P.flashMuzzle > 0) P.flashMuzzle -= dt;
+  if (B.flashA > 0) B.flashA = Math.max(0, B.flashA - dt * 3);
+  // 보스의 저항: 시간이 지나도 완만하게 (4학년이 신나게 이길 수 있게)
+  c.pos -= (CLASH.DRAIN + (c.pos > CLASH.HI ? CLASH.DRAIN_HI : 0)) * dt;
+  const cx = clashX(), cy = CLASH.CY;
+  if (c.pos <= 0) { c.pos = 0; clashLose(); return; }
+
+  // 매 충돌 순간: 사방으로 튀는 스파크 + 미세 화면 흔들림
+  c.sparkT -= dt;
+  if (c.sparkT <= 0) {
+    c.sparkT = 0.045;
+    for (let i = 0; i < 4; i++) {
+      const a = rand(0, TAU), sp = rand(160, 640);
+      particles.push({ kind: 'spark', x: cx + rand(-16, 16), y: cy + rand(-16, 16), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.18, 0.42), max: 0.42, c: pick(['#fff7cc', '#ffd23e', '#ff9f43', '#ff5a5a', '#ffffff']), sz: rand(2.5, 6), g: 260 });
+    }
+    S.shake = Math.max(S.shake, 2.4 + c.hitFlash * 2);
+  }
+  // 확장 충격파 링 (연속)
+  c.ringT -= dt;
+  if (c.ringT <= 0) {
+    c.ringT = 0.13;
+    c.rings.push({ life: 0.42, max: 0.42, r0: 50, r1: 210, c: pick(['#fff7cc', '#ffd23e', '#ffb347']) });
+  }
+  // 코믹 효과 문자
+  c.wordT -= dt;
+  if (c.wordT <= 0) {
+    c.wordT = rand(0.26, 0.46);
+    popup(cx + rand(-90, 90), cy - rand(40, 130), pick(CLASH_WORDS), pick(['#fff7cc', '#ffd23e', '#ff9f43', '#ff8a8a']), rand(34, 54), 0.75);
+  }
+  // 낮은 충돌음
+  c.sfxT -= dt;
+  if (c.sfxT <= 0) { c.sfxT = rand(0.16, 0.3); tone(rand(90, 150), 0.08, 'sawtooth', 0.03, -40); }
+  for (let i = c.rings.length - 1; i >= 0; i--) { const r = c.rings[i]; r.life -= dt; if (r.life <= 0) c.rings.splice(i, 1); }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v2.0 앞범퍼 톱니 근접 공격 + 2초 뒤 보스 급회피
+   ══════════════════════════════════════════════════════════════ */
+function sawContactPoint() {
+  const sawX = P.x + 0.44 * CW_UP, sawY = GROUND - P.y - 0.22 * CW_UP;
+  const bx = B.x - 150;
+  return { x: clamp(sawX, bx - 30, bx + 30), y: sawY - 4 };
+}
+function sawNearBoss() {
+  const dSaw = (B.x - 170) - (P.x + 120);
+  return Math.abs(dSaw) < SAW.NEAR || (P.x >= P_MAX_X - 8 && dSaw <= 0 && dSaw > -(SAW.NEAR + 40));
+}
+function stopSaw() {
+  if (S.saw.active) ev('saw:end');
+  S.saw.active = false; S.saw.hold = 0;
+}
+function startBossDodge() {
+  if (B.dodge.active || S.finished) return;
+  B.dodge = { active: true, t: 0, dur: SAW.DODGE_DUR, fromX: B.x, peakX: SAW.DODGE_PEAK, cd: 0 };
+  B.atk = { pattern: null, phase: 'IDLE', t: 0, dur: 0, fired: false, startX: B.x, targetX: 0 };
+  B.jumpH = 0; B.react = { name: 'IDLE', t: 0 };
+  S.saw.active = false; S.saw.hold = 0;
+  S.shake = Math.max(S.shake, 15);
+  popup(B.x - 40, GROUND - 330, '으악!', '#ffd23e', 50, 1.0);
+  popup(B.x + 80, GROUND - 250, '도망!!', '#ff8a8a', 44, 1.0);
+  tone(300, 0.3, 'sawtooth', 0.1, 700); tone(140, 0.5, 'sawtooth', 0.08, -60);
+  for (let i = 0; i < 3; i++) smokeBurst(B.x + 150, GROUND - 120, 2);
+  ev('boss:dodge');
+  if (S.act === 3) S.patternTimer = 1.7;
+}
+function updateSaw(dt) {
+  const sw = S.saw;
+  if (sw.cd > 0) sw.cd = Math.max(0, sw.cd - dt);
+  if (S.state !== 'playing' || S.finished || (S.clash && S.clash.active) || B.dodge.active
+      || S.act < 1 || B.hp <= 0 || P.upgrade < 1 || P.hp <= 0) { stopSaw(); return; }
+  if (!sawNearBoss() || sw.cd > 0) { stopSaw(); return; }
+  if (!sw.active) { sw.active = true; sw.hold = 0; sw.tick = 0; sw.hits = 0; sw.sparkT = 0; sw.popT = 0.05; ev('saw:start'); }
+  sw.hold += dt;
+  const cp = sawContactPoint();
+  // 고속 회전 불꽃 스파크
+  sw.sparkT -= dt;
+  if (sw.sparkT <= 0) {
+    sw.sparkT = 0.03;
+    for (let i = 0; i < 3; i++) {
+      const a = rand(0, TAU), sp = rand(140, 620);
+      particles.push({ kind: 'spark', x: cp.x + rand(-12, 12), y: cp.y + rand(-12, 12), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, life: rand(0.16, 0.4), max: 0.4, c: pick(['#ffd23e', '#ff9f43', '#ffffff', '#ffe066']), sz: rand(2.5, 6), g: 420 });
+    }
+    S.shake = Math.max(S.shake, 3.2);
+  }
+  // 0.25초 간격 연속 근접 데미지 (3~4)
+  sw.tick -= dt;
+  if (sw.tick <= 0) {
+    sw.tick = SAW.TICK;
+    const dmg = SAW.DMG[sw.hits % SAW.DMG.length]; sw.hits++;
+    damageBoss(dmg, cp.x, cp.y);
+    if (S.clash && S.clash.active) { stopSaw(); return; }
+    sparkBurst(cp.x, cp.y, pick(['#ffd23e', '#ff9f43', '#ffffff']), 1.4);
+    S.shake = Math.max(S.shake, 7);
+    tone(pick([980, 1180, 1320]), 0.09, 'sawtooth', 0.05, -700);
+    if (sw.hits % 3 === 1) tone(170, 0.1, 'square', 0.04, -80);
+    ev('saw:hit');
+    if (B.dodge.active) return;
+  }
+  sw.popT -= dt;
+  if (sw.popT <= 0) {
+    sw.popT = 0.5;
+    popup(cp.x + rand(-16, 16), cp.y - 70, pick(['⚙️ 갈갈갈!', '끼이이!', '지지직!', '⚙️ 갈갈!']), '#ffe066', 34, 0.7);
+  }
+  if (sw.hold >= SAW.DUR) startBossDodge();
 }
 
 /* ── 스테이지 전환 ─────────────────────────────────────────── */
@@ -500,12 +876,14 @@ function upgradeHammer() {
 const keys = new Set();
 function jump() {
   if (S.state !== 'playing' || S.finished) return;
+  if (S.clash && S.clash.active) return;      // 맞대결 중에는 점프 대신 연타!
   if (!P.onGround) return;
   P.vy = 930; P.onGround = false; P.sqY = 1.12; P.sqX = 0.92;
   tone(520, 0.11, 'square', 0.05, 260);
 }
 function toggleTurret() {
   if (S.state !== 'playing' || S.finished) return;
+  if (S.clash && S.clash.active) return;      // 맞대결 중에는 포탑은 정면 고정
   P.turretDir *= -1;
   updateTurretUI();
   tone(P.turretDir > 0 ? 720 : 470, 0.09, 'triangle', 0.07, P.turretDir > 0 ? 180 : -160);
@@ -515,10 +893,15 @@ window.addEventListener('keydown', (e) => {
   const k = (e.key || '').toLowerCase();
   if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' ', 'tab'].includes(k)) e.preventDefault();
   keys.add(k);
+  if (k === 'm') { if (!e.repeat) toggleMute(); return; }
+  if (k === 'v') { if (!e.repeat) toggleSkin(); return; }
+  if (k === 'p' || k === 'escape') { if (!e.repeat) togglePause(); return; }
+  // v2.0 피날레 맞대결: Space / Enter / J 연타
+  if (S.clash && S.clash.active) {
+    if (k === ' ' || k === 'enter' || k === 'j') { if (!e.repeat) clashTap(); }
+    return;
+  }
   if (e.repeat) return;
-  if (k === 'm') { toggleMute(); return; }
-  if (k === 'v') { toggleSkin(); return; }
-  if (k === 'p' || k === 'escape') { togglePause(); return; }
   if (S.state === 'title') { if (k === 'enter' || k === ' ') startGame(); return; }
   if (S.state === 'victory' || S.state === 'over') { if (k === 'enter' || k === ' ') startGame(); return; }
   if (S.state === 'paused') { if (k === 'enter' || k === ' ') resumeGame(); return; }
@@ -534,6 +917,8 @@ let dragId = null, dragStartX = 0, dragStartTx = 0;
 function toLogicalX(clientX) { const r = cv.getBoundingClientRect(); return (clientX - r.left) * (VW / r.width); }
 cv.addEventListener('pointerdown', (e) => {
   ensureAudio();
+  // v2.0 피날레: 화면 아무 데나 빠르게 탭하면 연타!
+  if (S.clash && S.clash.active) { if (S.state === 'playing' && !S.finished) clashTap(); return; }
   if (S.state !== 'playing' || S.finished) return;
   if (dragId !== null) return;
   dragId = e.pointerId; dragStartX = e.clientX; dragStartTx = P.tx;
@@ -558,6 +943,9 @@ el('btnResume').addEventListener('click', resumeGame);
 el('btnSkin').addEventListener('click', () => { ensureAudio(); toggleSkin(); });
 el('btnMute').addEventListener('click', () => { ensureAudio(); toggleMute(); });
 el('btnPause').addEventListener('click', () => { ensureAudio(); togglePause(); });
+el('btnClash').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); ensureAudio(); clashTap(); });
+el('btnClash').addEventListener('click', (e) => e.preventDefault());
+el('btnClash').addEventListener('contextmenu', (e) => e.preventDefault());
 ['btnJump', 'btnTurret'].forEach((id) => {
   const b = el(id);
   b.addEventListener('pointerdown', (e) => {
@@ -821,9 +1209,26 @@ function updateBossAttack(dt) {
 }
 function updateBoss(dt) {
   B.baseX = S.act === 3 ? 895 : 1040;
+  // v2.0 톱니에 갈린 보스의 급회피 대시
+  if (B.dodge.cd > 0) B.dodge.cd = Math.max(0, B.dodge.cd - dt);
+  if (B.dodge.active) {
+    const d = B.dodge; d.t += dt;
+    const p = d.t / d.dur;
+    if (p < 0.30) B.x = lerp(d.fromX, d.peakX, easeOut(p / 0.30));
+    else if (p < 0.54) B.x = d.peakX;
+    else B.x = lerp(d.peakX, B.baseX, easeOut(clamp((p - 0.54) / 0.46, 0, 1)));
+    if (Math.random() < 0.75) particles.push({ kind: 'smoke', x: B.x + rand(40, 190), y: GROUND - rand(30, 190), vx: rand(80, 260), vy: rand(-70, 20), life: 0.5, max: 0.5, c: '#ffe0c0', sz: rand(14, 26), g: -20 });
+    if (p >= 1) {
+      d.active = false; d.t = 0; B.x = B.baseX;
+      S.saw.cd = Math.max(S.saw.cd, SAW.DODGE_CD);
+      ev('boss:dodge:end');
+    }
+    if (B.flashA > 0) B.flashA = Math.max(0, B.flashA - dt * 9);
+    return;
+  }
   if (B.atk.phase === 'IDLE') {
     B.x += (B.baseX - B.x) * Math.min(1, dt * 3.2);
-    if (S.act === 3 && !S.finished) {
+    if (S.act === 3 && !S.finished && !(S.saw && S.saw.active)) {
       S.patternTimer -= dt;
       if (S.patternTimer <= 0) {
         const PAT = ['rush', 'bomb', 'slam'];
@@ -852,13 +1257,19 @@ function updateBoss(dt) {
 function damageBoss(dmg, atX, atY) {
   if (S.finished || B.hp <= 0 || S.state !== 'playing') return;
   if (S.act < 2) return;
+  if (S.clash && S.clash.active) return;     // 맞대결 중에는 총알 데미지 없음(연타로만!)
+  if (B.dodge.active) return;                // 급회피 중에는 맞지 않음
+  const before = B.hp;
   B.hp = Math.max(0, B.hp - dmg);
   B.flashA = 1;
   S.score += 5;
   if (B.react.name === 'IDLE' || B.react.name === 'RECOVER') { B.react.name = 'HIT_FLASH'; B.react.t = 0; ev('boss:HIT_FLASH'); }
   S.shake = Math.max(S.shake, 2.4);
   if (S.act === 2 && B.hp <= ACT3_HP) { B.hp = Math.max(B.hp, 20); enterAct3(); }
-  else if (S.act >= 3 && B.hp <= 0) { startVictory(); }
+  else if (S.act >= 3) {
+    if (before > CLASH.HP && B.hp <= CLASH.HP) { B.hp = CLASH.HP; enterClash(); }   // 최소 25에서 클램프 후 피날레 돌입
+    else if (B.hp <= 0) startVictory();
+  }
 }
 function spawnBombs() {
   const xs = [clamp(P.x - 150, 95, 770), clamp(P.x, 95, 770), clamp(P.x + 150, 95, 770)];
@@ -1035,8 +1446,10 @@ function updateParachute(dt) {
   const pc = S.parachute; if (!pc) return;
   pc.t += dt;
   if (!pc.landed) {
+    pc.vy += 1500 * dt;                                   // 확 튀어올랐다가
+    if (pc.vy > 0) pc.vy = Math.min(pc.vy, 100);          // 낙하산이 펴지면 천천히 둥실
     pc.y += pc.vy * dt;
-    pc.x += Math.sin(pc.t * 2.1) * 46 * dt;
+    pc.x += Math.sin(pc.t * 2.1) * 46 * dt + (pc.vx || 0) * dt;
     if (pc.y > GROUND - 96) { pc.y = GROUND - 96; pc.landed = true; }
   }
 }
@@ -1103,10 +1516,12 @@ function collide(dt) {
     }
   }
   // 3) 보스 몸통 ↔ 플레이어 (3막 돌진·점프 착지) + 톱니 접촉 데미지
-  if (S.act === 3 && !S.finished && B.hp > 0) {
+  //    (v2.0: 앞범퍼 톱니가 갈고 있는 중에는 부딪혀도 플레이어가 다치지 않고 보스가 갈린다!)
+  if (S.act === 3 && !S.finished && B.hp > 0 && !B.dodge.active) {
     const by = GROUND - B.jumpH;
-    if (P.invuln <= 0 && pb.r > B.x - 132 && pb.l < B.x + 132 && pb.b > by - 250 && pb.t < by) playerHit(B.x, 'boss');
-    if (sawOn && S.contactCd <= 0 && sawX > B.x - 175 && sawX < B.x + 175 && sawY > by - 310 && sawY < by) {
+    const sawing = S.saw.active;
+    if (!sawing && P.invuln <= 0 && pb.r > B.x - 132 && pb.l < B.x + 132 && pb.b > by - 250 && pb.t < by) playerHit(B.x, 'boss');
+    if (!sawing && sawOn && S.contactCd <= 0 && sawX > B.x - 175 && sawX < B.x + 175 && sawY > by - 310 && sawY < by) {
       S.contactCd = 0.28; damageBoss(3, sawX, sawY); spawnHitSpark(sawX, sawY, '#7dd3fc');
     }
   }
@@ -1297,6 +1712,12 @@ function playerPose() {
   if (P.react.name === 'HIT_FLASH') pose.flash = Math.max(pose.flash, P.flashA);
   if (P.invuln > 0 && P.react.name === 'RECOVER' && Math.floor(S.t * 14) % 2 === 0) pose.alpha = 0.35;
   if (P.invuln > 0 && P.react.name !== 'RECOVER' && P.react.name !== 'HIT_FLASH' && P.react.name !== 'KNOCKBACK' && Math.floor(S.t * 14) % 2 === 0) pose.alpha = 0.5;
+  if (S.finished && S.keepPlayer) {
+    // 승리 엔딩: 신나서 깡총깡총
+    const k = clamp((S.endT - 0.7) / 0.45, 0, 1);
+    pose.dy -= Math.abs(Math.sin(S.t * 8)) * 30 * k;
+    pose.rot += Math.sin(S.t * 8) * 0.035 * k;
+  }
   return pose;
 }
 function drawPlayer() {
@@ -1327,7 +1748,7 @@ function drawPlayer() {
   if (pose.flash > 0.02) drawFitWhite(sk, name, 0, 0, CW, Math.min(1, pose.flash) * 0.85);
 
   if (up) drawTurretOverlay(CW);
-  if (P.upgrade >= 3 || P.booster > 0) drawBumperSaw(CW, CH);
+  if (P.upgrade >= 1 || P.booster > 0) drawBumperSaw(CW, CH);
   if (P.shield > 0) drawShieldAura(CW, CH, true);
   if (P.magnet > 0) drawMagnetRings(CW, CH);
   ctx.restore();
@@ -1419,9 +1840,11 @@ function drawTurretOverlay(CW) {
 }
 function drawBumperSaw(CW, CH) {
   const sx = 0.44 * CW, sy = -0.22 * CW;
+  const sawing = !!(S.saw && S.saw.active);
   ctx.save();
   ctx.translate(sx, sy);
-  ctx.rotate(S.t * 22);
+  ctx.rotate(S.t * (sawing ? 54 : 22));
+  if (sawing) ctx.scale(1.14, 1.14);
   const R = 0.095 * CW;
   ctx.beginPath();
   for (let i = 0; i < 12; i++) {
@@ -1493,6 +1916,16 @@ function drawMagnetRings(CW, CH) {
 function bossPose() {
   const pose = { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, flame: 1, shakeX: 0 };
   const a = B.atk;
+  if (B.dodge.active) {
+    // v2.0 급회피 대시: 로켓을 크게 터뜨리며 휙!
+    const dp = B.dodge.t / B.dodge.dur;
+    pose.flame = dp < 0.56 ? 3.8 : 2.3;
+    pose.rot = dp < 0.30 ? -0.09 : dp < 0.54 ? -0.035 : 0.05;
+    pose.shakeX = Math.sin(S.t * 80) * 2.6;
+    pose.dy = Math.sin(S.t * 38) * 2;
+    pose.sx *= 1.04; pose.sy *= 0.96;
+    return pose;
+  }
   if (a.phase === 'WINDUP') {
     const k = clamp(a.t / a.dur, 0, 1);
     pose.dx += 18 * k; pose.rot -= 0.028 * k; pose.sy *= 1 - 0.06 * k; pose.sx *= 1 + 0.02 * k;
@@ -1559,6 +1992,20 @@ function drawBoss() {
 
   // 3막 돌진 경고선 / 폭탄 표시 등은 월드 좌표에서 그림
   ctx.restore();
+
+  // v2.0 급회피 스피드 라인
+  if (B.dodge.active) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,240,200,.8)'; ctx.lineCap = 'round';
+    for (let i = 0; i < 9; i++) {
+      const yy = GROUND - 40 - i * 28 - ((S.t * 420) % 28);
+      const len = 70 + ((i * 41) % 90);
+      const xx = B.x - 120 - ((S.t * 1400 + i * 90) % 260);
+      ctx.globalAlpha = 0.55; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx - len, yy); ctx.stroke();
+    }
+    ctx.restore();
+  }
 }
 // 로켓 노즐 출구 위치 (내용 기준, CW 단위로 실측)
 const NOZ = { sketch: { x: 0.287, y: -0.379 }, illust: { x: 0.236, y: -0.411 } };
@@ -1947,7 +2394,7 @@ function drawBanner() {
   ctx.restore();
 }
 
-function drawHUD() {
+function drawHUD(hideBossBar) {
   const font = '"Pretendard","Noto Sans KR","Noto Sans CJK KR",sans-serif';
   ctx.save();
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
@@ -1995,8 +2442,8 @@ function drawHUD() {
     rr(66, y + 21, Math.max(6, 172 * clamp(a[1] / a[2], 0, 1)), 8, 4); ctx.fillStyle = def.color; ctx.fill();
   });
 
-  // 보스 체력 바 (2막~)
-  if (S.act >= 2 && B.hp > 0) {
+  // 보스 체력 바 (2막~) — 피날레 맞대결 중에는 힘겨루기 게이지로 대신
+  if (S.act >= 2 && B.hp > 0 && !hideBossBar && !S.bossGone) {
     const bw = 440, bx = VW / 2 - bw / 2, by = 26;
     rr(bx - 6, by - 6, bw + 12, 34, 17); ctx.fillStyle = 'rgba(20,12,40,.78)'; ctx.fill();
     ctx.lineWidth = 4; ctx.strokeStyle = '#ffd23e'; ctx.stroke();
@@ -2037,6 +2484,272 @@ function drawTitleScene() {
 }
 
 /* ══════════════════════════════════════════════════════════════
+   14-B. v2.0 피날레 — 총알 맞대결 · 부품 분리 · 톱니 이펙트 그리기
+   ══════════════════════════════════════════════════════════════ */
+// 앞범퍼 톱니가 보스를 갈고 있을 때의 황금 스파크 · 슬래시 호선
+function drawSawFx() {
+  const sw = S.saw; if (!sw || !sw.active) return;
+  const cp = sawContactPoint();
+  const t = S.t;
+  const sawX = P.x + 0.44 * CW_UP, sawY = GROUND - P.y - 0.22 * CW_UP;
+  ctx.save();
+  // 톱니 → 보스 접촉점 연결 그라인드 선
+  ctx.strokeStyle = 'rgba(255,230,120,.8)'; ctx.lineWidth = 7; ctx.setLineDash([12, 8]); ctx.lineDashOffset = -t * 300; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(sawX, sawY); ctx.lineTo(cp.x, cp.y); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.translate(cp.x, cp.y);
+  // 황금 글로우
+  const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 104);
+  g.addColorStop(0, 'rgba(255,255,235,.95)'); g.addColorStop(0.32, 'rgba(255,214,60,.72)'); g.addColorStop(0.68, 'rgba(255,140,40,.35)'); g.addColorStop(1, 'rgba(255,90,20,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 104, 0, TAU); ctx.fill();
+  // 만화 슬래시 호선 (고속 회전)
+  for (let i = 0; i < 5; i++) {
+    const a0 = t * 18 + i * (TAU / 5);
+    const R = 58 + (i % 2) * 30;
+    ctx.beginPath(); ctx.arc(0, 0, R, a0, a0 + 1.15);
+    ctx.strokeStyle = i % 2 ? 'rgba(255,247,204,.95)' : 'rgba(255,159,67,.9)';
+    ctx.lineWidth = i % 2 ? 7 : 11; ctx.stroke();
+  }
+  // 별 모양 불꽃
+  ctx.rotate(t * 9);
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * TAU, R = (i % 2 ? 30 : 74) * (0.85 + 0.15 * Math.sin(t * 40 + i));
+    const px = Math.cos(a) * R, py = Math.sin(a) * R;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.fillStyle = 'rgba(255,238,150,.85)'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#fffdf0'; ctx.stroke();
+  ctx.restore();
+}
+
+// 맞대결 배경: 드라마틱 암전 + 만화 집중선 + 중앙 번개 오라
+function drawClashBackdrop() {
+  const cx = clashX(), cy = CLASH.CY, t = S.t;
+  ctx.save();
+  const g = ctx.createRadialGradient(cx, cy, 90, cx, cy, 840);
+  g.addColorStop(0, 'rgba(20,10,44,0.02)');
+  g.addColorStop(0.42, 'rgba(12,6,34,0.36)');
+  g.addColorStop(0.78, 'rgba(8,3,24,0.64)');
+  g.addColorStop(1, 'rgba(4,2,14,0.86)');
+  ctx.fillStyle = g; ctx.fillRect(-80, -80, VW + 160, VH + 160);
+  ctx.restore();
+  // 만화 집중선
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.sin(t * 0.8) * 0.04);
+  for (let i = 0; i < 56; i++) {
+    const a = (i / 56) * TAU + (i % 2 ? 0.03 : -0.02);
+    const w = i % 3 === 0 ? 0.024 : 0.012;
+    const inner = 250 + ((i * 53) % 90) + Math.sin(t * 9 + i) * 12;
+    const outer = 1150;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+    ctx.lineTo(Math.cos(a - w) * outer, Math.sin(a - w) * outer);
+    ctx.lineTo(Math.cos(a + w) * outer, Math.sin(a + w) * outer);
+    ctx.closePath();
+    ctx.fillStyle = i % 4 === 0 ? 'rgba(255,230,120,0.17)' : 'rgba(255,255,255,0.10)';
+    ctx.fill();
+  }
+  ctx.restore();
+  // 중앙 번개 오라
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const ag = ctx.createRadialGradient(cx, cy, 20, cx, cy, 270 + Math.sin(t * 6) * 22);
+  ag.addColorStop(0, 'rgba(255,240,170,0.36)'); ag.addColorStop(0.4, 'rgba(255,190,60,0.14)'); ag.addColorStop(1, 'rgba(255,90,60,0)');
+  ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(cx, cy, 280, 0, TAU); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let i = 0; i < 7; i++) {
+    const a0 = t * 1.7 + i * (TAU / 7);
+    let r = 118 + (i % 3) * 20;
+    ctx.beginPath(); ctx.moveTo(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r);
+    for (let k = 1; k <= 4; k++) {
+      r += 36; const a = a0 + rand(-0.17, 0.17);
+      ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    }
+    ctx.strokeStyle = i % 2 ? 'rgba(255,240,150,.85)' : 'rgba(255,170,80,.78)'; ctx.lineWidth = 5; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2; ctx.stroke();
+  }
+  ctx.restore();
+}
+// 맞대결 구도의 빨간 로켓 트럭 (왼쪽을 향해 노란 차와 정면으로 마주봄)
+function drawBossClash() {
+  const sk = S.skin, CW = CW_BOSS, c = S.clash;
+  if (B.flashA > 0) B.flashA = Math.max(0, B.flashA - 0.016);
+  ctx.save(); ctx.globalAlpha = 0.24; ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.ellipse(B.x, GROUND + 8, 150, 18, 0, 0, TAU); ctx.fill(); ctx.restore();
+  ctx.save();
+  ctx.translate(B.x + Math.sin(S.t * 64) * (1.4 + c.hitFlash * 3.2), GROUND);
+  ctx.rotate(Math.sin(S.t * 22) * 0.007 - 0.035 * (0.5 - clamp(c.pos, 0, 1)));
+  drawBossFlame(CW, 1.5 + 0.9 * c.hitFlash, 1);
+  drawFit(sk, 'car_red_boss', 0, 0, CW);
+  const fl = Math.max(B.flashA, c.hitFlash * 0.22);
+  if (fl > 0.03) drawFitWhite(sk, 'car_red_boss', 0, 0, CW, Math.min(1, fl) * 0.8);
+  ctx.restore();
+}
+
+function jagPoints(x0, y0, x1, y1, amp, seg) {
+  const pts = [[x0, y0]];
+  const n = Math.max(4, Math.round(Math.abs(x1 - x0) / seg));
+  for (let i = 1; i < n; i++) {
+    const k = i / n;
+    pts.push([lerp(x0, x1, k), lerp(y0, y1, k) + rand(-amp, amp)]);
+  }
+  pts.push([x1, y1]);
+  return pts;
+}
+// 총알 줄기: 굵은 노란 번개탄(좌→우) / 굵은 빨강 로켓탄(우→좌)
+function drawClashStreams(cx, cy) {
+  const xl = P.x + 142, xr = B.x - 156;
+  const kinds = [
+    { x0: xl, x1: cx, outer: 'rgba(255,210,62,0.30)', mid: '#ffd23e', core: '#fffbe6', glow: 'rgba(255,225,90,0.55)' },
+    { x0: xr, x1: cx, outer: 'rgba(255,77,77,0.32)', mid: '#ff4d4d', core: '#ffe6d6', glow: 'rgba(255,110,80,0.5)' }
+  ];
+  for (const s of kinds) {
+    const pts = jagPoints(s.x0, cy, s.x1, cy, 12, 38);
+    ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    // 글로우
+    ctx.strokeStyle = s.glow; ctx.globalAlpha = 0.55; ctx.lineWidth = 70;
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke();
+    ctx.globalAlpha = 1;
+    // 3겹 굵은 줄기
+    const passes = [[36, s.outer], [22, s.mid], [10, s.core]];
+    for (const [w, col] of passes) {
+      ctx.strokeStyle = col; ctx.lineWidth = w;
+      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke();
+    }
+    // 잔가지 번개
+    for (let b = 0; b < 2; b++) {
+      const idx = 2 + ((Math.random() * (pts.length - 4)) | 0);
+      const px = pts[idx][0], py = pts[idx][1], dir = s.x0 < cx ? -1 : 1;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + rand(-14, 14) + dir * 8, py + rand(-40, -20)); ctx.lineTo(px + rand(-20, 20), py + rand(-70, -48));
+      ctx.strokeStyle = s.mid; ctx.lineWidth = 4; ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // 줄기를 타고 날아가는 탄들
+  const t = S.t;
+  for (let side = 0; side < 2; side++) {
+    const x0 = side === 0 ? xl : xr, x1 = cx;
+    const dir = side === 0 ? 1 : -1;
+    for (let i = 0; i < 4; i++) {
+      const k = ((t * 2.8 + i * 0.25 + side * 0.12) % 1);
+      const bx = lerp(x0, x1, k), by = cy + Math.sin(t * 30 + i * 2) * 8;
+      ctx.save(); ctx.translate(bx, by);
+      const grd = ctx.createRadialGradient(0, 0, 1, 0, 0, side === 0 ? 20 : 22);
+      if (side === 0) { grd.addColorStop(0, '#ffffff'); grd.addColorStop(0.45, '#ffe066'); grd.addColorStop(1, 'rgba(255,170,0,0)'); }
+      else { grd.addColorStop(0, '#fff2e6'); grd.addColorStop(0.45, '#ff5a4d'); grd.addColorStop(1, 'rgba(255,40,40,0)'); }
+      ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(0, 0, side === 0 ? 20 : 22, 0, TAU); ctx.fill();
+      ctx.rotate(dir > 0 ? 0 : Math.PI);
+      ctx.fillStyle = side === 0 ? '#fffdf0' : '#ffe0d0';
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-2, -9); ctx.lineTo(-10, 0); ctx.lineTo(-2, 9); ctx.closePath(); ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = side === 0 ? '#b45309' : '#7f1d1d'; ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+// 회전하는 대형 충돌 코어(황금-흰색-주황-빨강 폭발 구체) + 확장 충격파 링
+function drawClashCore(cx, cy) {
+  const c = S.clash, t = S.t;
+  const flash = c.hitFlash;
+  const baseR = (52 + 8 * Math.sin(t * 26)) * c.coreR + flash * 28;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(cx, cy, baseR * 0.2, cx, cy, baseR * 2.5);
+  g.addColorStop(0, 'rgba(255,255,255,0.85)');
+  g.addColorStop(0.18, 'rgba(255,236,150,0.62)');
+  g.addColorStop(0.42, 'rgba(255,150,40,0.36)');
+  g.addColorStop(0.72, 'rgba(255,60,60,0.17)');
+  g.addColorStop(1, 'rgba(255,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, baseR * 2.5, 0, TAU); ctx.fill();
+  ctx.restore();
+  // 회전하는 폭발 별 (주황 → 황금 → 흰색)
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(t * 3.4);
+  const spikes = 11;
+  for (let layer = 0; layer < 3; layer++) {
+    const R = baseR * (layer === 0 ? 1.62 : layer === 1 ? 1.26 : 0.92), r = R * 0.54;
+    ctx.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const a = (i / (spikes * 2)) * TAU + (layer ? layer * 0.23 : 0);
+      const rr = i % 2 ? r : R * (0.9 + 0.1 * Math.sin(t * 32 + i));
+      const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = layer === 0 ? 'rgba(255,90,50,0.85)' : layer === 1 ? 'rgba(255,150,30,0.92)' : 'rgba(255,222,90,0.95)';
+    ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = layer === 0 ? '#7f1d1d' : layer === 1 ? '#c2410c' : '#fff7cc'; ctx.stroke();
+  }
+  ctx.restore();
+  // 흰-노랑 코어
+  ctx.save(); ctx.translate(cx, cy);
+  const g2 = ctx.createRadialGradient(0, 0, 1, 0, 0, baseR);
+  g2.addColorStop(0, '#ffffff'); g2.addColorStop(0.45, '#fff6b0'); g2.addColorStop(0.8, '#ffd23e'); g2.addColorStop(1, 'rgba(255,120,20,0.9)');
+  ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(0, 0, baseR, 0, TAU); ctx.fill();
+  ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.stroke();
+  ctx.restore();
+  // 탭마다 생기는 확장 충격파 링
+  for (const r of c.rings) {
+    const k = 1 - r.life / r.max;
+    ctx.save(); ctx.globalAlpha = Math.max(0, 1 - k) * 0.95;
+    ctx.strokeStyle = r.c; ctx.lineWidth = 10 * (1 - k) + 3;
+    ctx.beginPath(); ctx.arc(cx, cy, lerp(r.r0, r.r1, easeOut(k)), 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+  // 섬광 링
+  if (flash > 0.05) {
+    ctx.save(); ctx.globalAlpha = flash * 0.85; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 15 * flash;
+    ctx.beginPath(); ctx.arc(cx, cy, baseR * (1.25 + (1 - flash) * 0.9), 0, TAU); ctx.stroke(); ctx.restore();
+  }
+}
+function drawClashScene() {
+  drawClashBackdrop();
+  drawPlayer();
+  drawBossClash();
+  drawClashStreams(clashX(), CLASH.CY);
+  drawClashCore(clashX(), CLASH.CY);
+}
+// 상단 중앙: 굵은 힘겨루기 게이지 (0 = 플레이어 패배 / 0.5 = 팽팽 / 1.0 = 승리)
+function drawClashGauge() {
+  const c = S.clash; if (!c) return;
+  const font = '"Pretendard","Noto Sans KR","Noto Sans CJK KR",sans-serif';
+  const gw = 700, gh = 46, gx = VW / 2 - gw / 2, gy = 34;
+  ctx.save();
+  rr(gx - 10, gy - 10, gw + 20, gh + 20, (gh + 20) / 2); ctx.fillStyle = 'rgba(18,10,40,.88)'; ctx.fill();
+  ctx.lineWidth = 6; ctx.strokeStyle = '#ffd23e'; ctx.stroke();
+  ctx.save(); rr(gx, gy, gw, gh, gh / 2); ctx.clip();
+  // 오른쪽(보스) 빨강 바탕
+  const g2 = ctx.createLinearGradient(gx + gw, 0, gx, 0);
+  g2.addColorStop(0, '#7f1d1d'); g2.addColorStop(0.55, '#ef4444'); g2.addColorStop(1, '#ff9f6b');
+  ctx.fillStyle = g2; ctx.fillRect(gx, gy, gw, gh);
+  // 왼쪽(플레이어) 노랑 채움
+  const yw = gw * clamp(c.pos, 0, 1);
+  const g1 = ctx.createLinearGradient(gx, 0, gx + gw, 0);
+  g1.addColorStop(0, '#ff9f1c'); g1.addColorStop(0.5, '#ffd23e'); g1.addColorStop(1, '#fff7cc');
+  ctx.fillStyle = g1; ctx.fillRect(gx, gy, yw, gh);
+  // 경계 불꽃
+  const mx = gx + yw;
+  const mg = ctx.createLinearGradient(mx - 28, 0, mx + 28, 0);
+  mg.addColorStop(0, 'rgba(255,255,255,0)'); mg.addColorStop(0.5, 'rgba(255,255,255,.95)'); mg.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = mg; ctx.fillRect(mx - 28, gy, 56, gh);
+  // 눈금
+  ctx.strokeStyle = 'rgba(20,12,40,.35)'; ctx.lineWidth = 2;
+  for (let i = 1; i < 10; i++) { if (i === 5) continue; ctx.beginPath(); ctx.moveTo(gx + gw * i / 10, gy); ctx.lineTo(gx + gw * i / 10, gy + gh); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
+  ctx.beginPath(); ctx.moveTo(gx + gw / 2, gy); ctx.lineTo(gx + gw / 2, gy + gh); ctx.stroke(); ctx.setLineDash([]);
+  ctx.restore();
+  // 경계 ⚡ 마커
+  ctx.save(); ctx.translate(gx + yw, gy + gh / 2); ctx.rotate(Math.sin(S.t * 20) * 0.09);
+  ctx.beginPath(); ctx.moveTo(4, -30); ctx.lineTo(-18, 4); ctx.lineTo(-2, 4); ctx.lineTo(-8, 30); ctx.lineTo(20, -6); ctx.lineTo(2, -6); ctx.closePath();
+  ctx.fillStyle = '#fff7cc'; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = '#b45309'; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.restore();
+  // 라벨
+  ctx.font = '900 20px ' + font; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(20,12,40,.9)';
+  ctx.textAlign = 'left';
+  ctx.strokeText('⚡ 터보 옐로우', gx + 4, gy + gh + 26); ctx.fillStyle = '#ffe066'; ctx.fillText('⚡ 터보 옐로우', gx + 4, gy + gh + 26);
+  ctx.textAlign = 'right';
+  ctx.strokeText('로켓 레드 👹', gx + gw - 4, gy + gh + 26); ctx.fillStyle = '#ff9a9a'; ctx.fillText('로켓 레드 👹', gx + gw - 4, gy + gh + 26);
+  ctx.restore();
+}
+
+/* ══════════════════════════════════════════════════════════════
    15. 메인 루프
    ══════════════════════════════════════════════════════════════ */
 function render() {
@@ -2044,16 +2757,22 @@ function render() {
   ctx.save();
   if (S.shake > 0.3) ctx.translate(rand(-1, 1) * S.shake * 0.55, rand(-1, 1) * S.shake * 0.4);
   drawBackground();
+  const inClash = !!(S.clash && S.clash.active);
   if (S.state === 'title') {
     drawTitleScene();
+  } else if (inClash) {
+    drawClashScene();
   } else {
     drawCoins();
     drawItems();
     drawShockwaves();
     drawBossWarnings();
     drawObstacles();
-    if (B.hp > 0 || S.finished) drawBoss();
-    if (!S.finished || S.endWin || S.state === 'over') drawPlayer();
+    if ((B.hp > 0 || S.finished) && !S.bossGone) drawBoss();
+    drawParts();
+    drawFireballs();
+    if (!S.finished || S.endWin || S.keepPlayer || S.state === 'over') drawPlayer();
+    drawSawFx();
     drawBullets();
     drawBombs();
     drawParachute();
@@ -2064,7 +2783,8 @@ function render() {
   ctx.restore();
 
   drawBanner();
-  if (S.state === 'playing' || S.state === 'paused') drawHUD();
+  if (inClash) drawClashGauge();
+  else if (S.state === 'playing' || S.state === 'paused') drawHUD(false);
 
   if (S.flashA > 0.01) {
     ctx.save(); ctx.globalAlpha = Math.min(1, S.flashA); ctx.fillStyle = S.flashCol; ctx.fillRect(0, 0, VW, VH); ctx.restore();
@@ -2076,19 +2796,28 @@ function update(dt) {
   if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 60);
   if (S.flashA > 0) S.flashA = Math.max(0, S.flashA - dt * 1.7);
   if (S.banner) { S.banner.t += dt; if (S.banner.t > S.banner.dur) S.banner = null; }
+  if (S.hitstop > 0) { S.hitstop = Math.max(0, S.hitstop - dt); return; }   // v2.0 0.15초 히트스톱
 
   if (S.state === 'title') { updateBg(dt); updateParticles(dt); updateTexts(dt); return; }
   if (S.state === 'paused') return;
-  if (S.state === 'over' || S.state === 'victory') { updateBg(dt); updateParticles(dt); updateTexts(dt); updateParachute(dt); return; }
+  if (S.state === 'over' || S.state === 'victory') { updateBg(dt); updateParticles(dt); updateTexts(dt); updateParachute(dt); updateParts(dt); return; }
 
   updateBg(dt);
   if (S.finished) {
-    updateEnding(dt); updateParticles(dt); updateTexts(dt); updateParachute(dt);
+    updateEnding(dt); updateParts(dt); updateParticles(dt); updateTexts(dt); updateParachute(dt);
+    return;
+  }
+  // v2.0 피날레: 최후의 총알 맞대결 중에는 다른 패턴을 모두 멈춘다
+  if (S.clash && S.clash.active) {
+    updateClash(dt);
+    updateParticles(dt);
+    updateTexts(dt);
     return;
   }
   S.actT += dt;
   updatePlayer(dt);
   updateBoss(dt);
+  updateSaw(dt);
   updateActs(dt);
   updateObstacles(dt);
   updateBullets(dt);
@@ -2146,6 +2875,14 @@ function getState() {
     itemKinds: items.map((i) => i.kind), obstacleKinds: obstacles.map((o) => o.kind + ':' + o.side),
     shots: P.shots, lastShotDir: P.lastShotDir || 0, bulletInfo: bullets.slice(0, 8).map((b) => ({ dir: b.dir, x: Math.round(b.x), y: Math.round(b.y), kind: b.kind })), parachute: S.parachute ? { x: Math.round(S.parachute.x), y: Math.round(S.parachute.y), landed: S.parachute.landed } : null,
     bgmPaused: bgm.paused, bgmTime: +bgm.currentTime.toFixed(2), bgmLoop: bgm.loop, bgmVolume: bgm.volume,
+    clash: S.clash ? { active: !!S.clash.active, pos: +S.clash.pos.toFixed(3), t: +S.clash.t.toFixed(2), combo: S.clash.combo, win: !!S.clash.win, rings: S.clash.rings.length, hitFlash: +S.clash.hitFlash.toFixed(2) } : null,
+    clashX: S.clash ? Math.round(clashX()) : null,
+    hitstop: +S.hitstop.toFixed(3), bossGone: !!S.bossGone, endT: +S.endT.toFixed(2), endStage: S.endStage, endReason: S.endReason,
+    parts: parts.map(function (p) { return { name: p.name, x: Math.round(p.x), y: Math.round(p.y), rot: +p.rot.toFixed(2), rest: !!p.rest }; }),
+    saw: { active: !!S.saw.active, hold: +S.saw.hold.toFixed(2), cd: +S.saw.cd.toFixed(2), hits: S.saw.hits, contact: S.saw.active ? sawContactPoint() : null },
+    dodge: { active: !!B.dodge.active, t: +B.dodge.t.toFixed(2), cd: +B.dodge.cd.toFixed(2), x: Math.round(B.x) },
+    clashBtn: (function () { const b = el('btnClash'); if (!b) return null; const r = b.getBoundingClientRect(); const cs = getComputedStyle(b); return { opacity: +cs.opacity, pointer: cs.pointerEvents, rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] }; })(),
+    bodyClash: document.body.classList.contains('clash'),
     events: S.events.slice(-120)
   };
 }
@@ -2169,6 +2906,10 @@ window.__ty = {
   setAct3: function () { enterAct3(); },
   setBossHp: function (n) { B.hp = n; },
   forceVictory: function () { S.act = 3; B.hp = 1; damageBoss(5, B.x, GROUND - 100); },
+  forceClash: function () { if (S.state !== 'playing') startGame(); S.act = 3; S.actT = 0; B.hp = CLASH.HP; enterClash(); },
+  clashTap: clashTap,
+  forceSaw: function () { if (S.state !== 'playing') startGame(); P.upgrade = Math.max(P.upgrade, 3); P.tx = P_MAX_X; P.x = P_MAX_X; updateTurretUI(); },
+  forceDodge: startBossDodge,
   forceGameOver: function () { P.hp = 1; P.invuln = 0; P.shield = 0; P.booster = 0; playerHit(P.x + 80); },
   get texts() { return texts; },
   world: function () {
