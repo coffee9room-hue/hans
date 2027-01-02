@@ -2336,23 +2336,27 @@ on('retryBtn', () => startGame());
 on('clearRestartBtn', () => startGame());
 on('endlessBtn', () => continueEndless());
 
-/* 포인터 — 드래그/터치/마우스로 레이저 스틱맨 좌우 이동 */
-let dragId = null;
-function pointerWorldX(clientX){ return clamp((clientX - view.ox) / view.scale, FIELD_L, FIELD_R); }
+/* 포인터 — 상대 드래그(1945 방식): 화면 아무 곳이나 대고 밀면 그만큼만 이동해 손가락에 안 가림! */
+let dragId = null, dragStartX = 0, playerStartX = 0;
+function pointerWorldX(clientX){ return (clientX - view.ox) / view.scale; }
 canvas.addEventListener('pointerdown', e => {
   if (state.state !== 'playing') return;
   Sound.unlock();
   dragId = e.pointerId;
-  player.targetX = pointerWorldX(e.clientX);
+  dragStartX = pointerWorldX(e.clientX);
+  playerStartX = player.targetX;
   if (e.cancelable) e.preventDefault();
 });
 window.addEventListener('pointermove', e => {
   if (state.state !== 'playing') return;
-  if (e.pointerType === 'mouse'){
-    if (e.target === canvas) player.targetX = pointerWorldX(e.clientX);
+  if (e.pointerType === 'mouse' && dragId === null){
+    if (e.target === canvas) player.targetX = clamp(pointerWorldX(e.clientX), FIELD_L, FIELD_R);
     return;
   }
-  if (dragId !== null && e.pointerId === dragId) player.targetX = pointerWorldX(e.clientX);
+  if (dragId !== null && e.pointerId === dragId){
+    const dx = (pointerWorldX(e.clientX) - dragStartX) * 1.15;
+    player.targetX = clamp(playerStartX + dx, FIELD_L, FIELD_R);
+  }
 }, { passive: true });
 window.addEventListener('pointerup', e => { if (dragId === e.pointerId) dragId = null; });
 window.addEventListener('pointercancel', e => { if (dragId === e.pointerId) dragId = null; });
