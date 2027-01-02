@@ -759,10 +759,23 @@
     document.addEventListener('visibilitychange', onReturn);
   }
 
+  // ------------------------------------------------------------ PWA 서비스 워커
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    var go = function () {
+      navigator.serviceWorker.register('sw.js').catch(function (err) {
+        if (window.console && console.warn) console.warn('[junyoung-arcade] 서비스 워커 등록 실패:', err);
+      });
+    };
+    if (document.readyState === 'complete') go();
+    else window.addEventListener('load', go);
+  }
+
   // ------------------------------------------------------------ 시작
   function init() {
     bindStaticUI();
     renderNickChips();
+    registerServiceWorker();
     loadGames().then(function (list) {
       games = list;
       todayGame = games.filter(function (g) { return g.status === 'live' && g.today; })[0]
