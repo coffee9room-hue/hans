@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#7ec8f2">
+<title>종이왕국 디펜스 🛡️ | 준영이 오락실 3호</title>
+<meta name="description" content="괴물들이 몰려온다! 칼·레이저 스틱맨, 로켓, 고래 물대포로 종이 기지를 지키고, 마술 게이지 100%에서 아빠 손가락 “딱!”으로 꽃·하트·반짝이 정화! 준영이 오락실 3호 게임.">
+<link rel="icon" type="image/png" href="assets/cover.png">
+<link rel="apple-touch-icon" href="assets/cover.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" data-state="title">
+  <canvas id="game" width="1280" height="720" aria-label="종이왕국 디펜스 게임 화면"></canvas>
+
+  <!-- 상단 HUD -->
+  <div id="hudTop" class="hud">
+    <div class="hud-left">
+      <div class="chip hearts" id="hearts" aria-label="종이 기지 하트 5개"></div>
+      <div class="chip gold" title="골드"><span aria-hidden="true">🪙</span><b id="goldVal">0</b></div>
+    </div>
+    <div class="hud-center">
+      <div class="chip wave">🌊 <b id="waveVal">1</b>웨이브</div>
+      <div class="chip score">⭐ <b id="scoreVal">0</b></div>
+    </div>
+    <div class="hud-right">
+      <button id="pauseBtn" class="icon-btn" type="button" aria-label="일시정지 (P)" title="일시정지 (P)">⏸</button>
+      <button id="muteBtn" class="icon-btn" type="button" aria-label="음소거 (M)" title="음소거 (M)">🔊</button>
+    </div>
+  </div>
+
+  <!-- 웨이브 배너 -->
+  <div id="banner" role="status" aria-live="polite"></div>
+
+  <!-- 하단 버튼 -->
+  <div id="hudBottom" class="hud">
+    <button class="unit-btn" id="btnSword" data-unit="sword" type="button">
+      <span class="key">1</span><span class="ico">⚔️</span><span class="nm">칼 스틱맨</span><span class="cost">🪙50</span>
+    </button>
+    <button class="unit-btn" id="btnLaser" data-unit="laser" type="button">
+      <span class="key">2</span><span class="ico">🔫</span><span class="nm">레이저 스틱맨</span><span class="cost">🪙80</span>
+    </button>
+    <button class="unit-btn" id="btnRocket" data-unit="rocket" type="button">
+      <span class="key">3</span><span class="ico">🚀</span><span class="nm">로켓</span><span class="cost">🪙55</span>
+    </button>
+    <button class="unit-btn" id="btnWhale" data-unit="whale" type="button">
+      <span class="key">4</span><span class="ico">🐳</span><span class="nm">고래 물대포</span><span class="cost">🪙150</span>
+    </button>
+    <button class="snap-btn" id="snapBtn" type="button">
+      <i class="fill" id="snapFill"></i>
+      <span class="key">Space</span><span class="ico">✨</span><span class="nm">딱! 스냅</span><span class="pct" id="snapPct">0%</span>
+    </button>
+  </div>
+
+  <!-- 타이틀 -->
+  <div id="titleOverlay" class="overlay show">
+    <div class="title-card">
+      <div class="cover-wrap">
+        <img src="assets/cover.png" alt="종이왕국 디펜스 표지 — 구명조끼 스틱맨들과 고래, 핑크 뿔 대장 괴물, 아빠 손가락 딱!">
+      </div>
+      <div class="title-info">
+        <div class="kicker">🕹️ 준영이 오락실 · 3호 게임</div>
+        <h1>종이왕국 <span>디펜스</span></h1>
+        <p class="sub">괴물들이 몰려온다! <b>아빠 손가락 “딱!”</b>으로 종이왕국을 지켜라!</p>
+        <div class="howto" aria-hidden="true">
+          <span>⚔️ 칼 스틱맨</span><span>🔫 레이저 스틱맨</span><span>🚀 로켓</span><span>🐳 고래 물대포</span><span class="hl">✨ 딱! 스냅</span>
+        </div>
+        <div class="title-btns">
+          <button id="startBtn" class="big-btn primary" type="button">▶ 게임 시작</button>
+          <a class="big-btn ghost" href="../junyoung_arcade/">🕹️ 오락실로</a>
+        </div>
+        <div class="meta">
+          <span>🏆 최고 점수 <b id="titleBest">0</b></span>
+          <span>PC: 1·2·3·4 소환 · Space=딱! · P=일시정지 · M=음소거</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 일시정지 -->
+  <div id="pauseOverlay" class="overlay">
+    <div class="panel">
+      <h2>⏸ 일시정지</h2>
+      <p>잠깐 쉬는 중이에요. 종이왕국이 기다려요!</p>
+      <div class="btns">
+        <button id="resumeBtn" class="big-btn primary" type="button">▶ 계속하기</button>
+        <button id="pauseRestartBtn" class="big-btn" type="button">🔄 처음부터</button>
+        <a class="big-btn ghost" href="../junyoung_arcade/">🕹️ 오락실로</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- 게임 오버 -->
+  <div id="overOverlay" class="overlay">
+    <div class="panel">
+      <h2>💥 기지가 무너졌어요!</h2>
+      <div class="result">
+        <div class="result-row"><span>점수</span><b id="overScore">0</b></div>
+        <div class="result-row"><span>도달 웨이브</span><b id="overWave">1</b></div>
+        <div class="result-row"><span>최고 점수</span><b id="overBest">0</b></div>
+      </div>
+      <div id="overRecord" class="record">🏆 새 최고 기록!</div>
+      <div class="btns">
+        <button id="retryBtn" class="big-btn primary" type="button">🔄 다시 도전</button>
+        <a class="big-btn ghost" href="../junyoung_arcade/">🕹️ 오락실로</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- 웨이브 3 클리어 -->
+  <div id="clearOverlay" class="overlay">
+    <div class="panel">
+      <h2>🎉 종이왕국 방어 성공!</h2>
+      <p>핑크 뿔 대장을 물리쳤어요! 이제 <b>무한 점수 도전</b>이 열려요.</p>
+      <div class="result">
+        <div class="result-row"><span>점수</span><b id="clearScore">0</b></div>
+        <div class="result-row"><span>최고 점수</span><b id="clearBest">0</b></div>
+      </div>
+      <div class="btns">
+        <button id="endlessBtn" class="big-btn primary" type="button">♾️ 무한 도전 계속!</button>
+        <button id="clearRestartBtn" class="big-btn" type="button">🔄 처음부터</button>
+        <a class="big-btn ghost" href="../junyoung_arcade/">🕹️ 오락실로</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="rotateBanner" role="status" aria-live="polite">
+    <div class="rb-box">
+      <span class="rb-phone" aria-hidden="true">📱</span>
+      <span class="rb-text"><b>폰을 가로로 돌려 주세요!</b><small>가로 화면이 훨씬 시원해요</small></span>
+    </div>
+  </div>
+  <noscript>이 게임은 자바스크립트가 필요해요. 브라우저에서 자바스크립트를 켜 주세요!</noscript>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
