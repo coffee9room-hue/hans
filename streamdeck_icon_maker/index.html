@@ -1,0 +1,914 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>스트림덱 아이콘 메이커 · LUCID DECK</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#121821; --panel2:#18212d; --line:#263241;
+    --text:#eaf2ff; --muted:#93a4bb; --mint:#2ef2b8; --mint-dim:rgba(46,242,184,.14);
+    --blue:#56a8ff; --danger:#ff5f6d; --radius:14px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif;min-height:100vh}
+  header{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:14px 18px;border-bottom:1px solid var(--line);background:rgba(11,15,20,.92);
+    position:sticky;top:0;z-index:20;backdrop-filter:blur(8px);
+  }
+  .brand{display:flex;align-items:center;gap:10px}
+  .dot{width:12px;height:12px;border-radius:50%;background:var(--mint);box-shadow:0 0 12px var(--mint)}
+  h1{margin:0;font-size:17px;font-weight:800;letter-spacing:-.2px}
+  .sub{font-size:11px;color:var(--muted)}
+  .badge{font-size:11px;padding:4px 9px;border-radius:999px;background:var(--mint-dim);color:var(--mint);border:1px solid rgba(46,242,184,.35);white-space:nowrap}
+
+  main{max-width:1180px;margin:0 auto;padding:16px;display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+  @media(max-width:900px){main{grid-template-columns:1fr}}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+  .card-title{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px;font-size:13px;font-weight:700;color:#cfe0f5;letter-spacing:.2px}
+  .card-title small{font-weight:500;color:var(--muted);font-size:11px}
+
+  /* 4x2 Stream Deck Preview */
+  .deck-shell{
+    background:linear-gradient(160deg,#1a222e,#0e131a);
+    border:1px solid #2c3a4c;border-radius:18px;padding:14px;
+    box-shadow:0 12px 32px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  .deck-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .slot-btn{
+    position:relative;aspect-ratio:1/1;border:2px solid #2a3646;border-radius:14px;
+    background:#090d12;padding:4px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:.15s ease;overflow:hidden;
+  }
+  .slot-btn:hover{border-color:#4b627f;transform:translateY(-1px)}
+  .slot-btn.active{border-color:var(--mint);box-shadow:0 0 0 3px rgba(46,242,184,.2), 0 0 18px rgba(46,242,184,.28)}
+  .slot-btn canvas{width:100%;height:100%;display:block;border-radius:10px}
+  .slot-idx{
+    position:absolute;top:5px;left:6px;font-size:10px;font-weight:700;color:rgba(255,255,255,.72);
+    background:rgba(0,0,0,.55);padding:1px 5px;border-radius:5px;pointer-events:none;
+  }
+
+  /* Main Editor Canvas */
+  .stage-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:14px}
+  .drop-zone{
+    position:relative;width:min(320px,82vw);aspect-ratio:1/1;border-radius:20px;
+    background:repeating-conic-gradient(#1a222d 0% 25%,#121821 0% 50%) 50% / 20px 20px;
+    border:2px dashed #344459;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;cursor:grab;touch-action:none;user-select:none;
+  }
+  .drop-zone.dragover{border-color:var(--mint);box-shadow:0 0 24px rgba(46,242,184,.3)}
+  .drop-zone:active{cursor:grabbing}
+  .drop-zone canvas{width:100%;height:100%;display:block}
+  .stage-hint{font-size:12px;color:var(--muted);text-align:center;line-height:1.45}
+
+  .quick-bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}
+  button,.btn{
+    appearance:none;border:1px solid var(--line);background:var(--panel2);color:var(--text);
+    border-radius:10px;padding:9px 13px;font-size:13px;font-weight:600;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:.12s;
+  }
+  button:hover,.btn:hover{border-color:#4b627f;background:#1f2a38}
+  button.primary{background:var(--mint);color:#06231a;border-color:var(--mint);font-weight:800}
+  button.primary:hover{filter:brightness(1.06)}
+  button.blue{background:#1c324a;border-color:#356291;color:#d6e9ff}
+  button.danger{color:#ff9aa3;border-color:rgba(255,95,109,.35)}
+  button:active{transform:scale(.98)}
+  input[type=file]{display:none}
+
+  /* Controls */
+  .ctrl-group{padding:11px 0;border-bottom:1px solid rgba(38,50,65,.7)}
+  .ctrl-group:last-child{border-bottom:none;padding-bottom:2px}
+  .ctrl-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+  .ctrl-row:last-child{margin-bottom:0}
+  label.lbl{font-size:12px;color:#b8c7dc;font-weight:600;white-space:nowrap;min-width:74px}
+  input[type=text],select{
+    flex:1;background:#0d131b;border:1px solid var(--line);color:var(--text);
+    border-radius:9px;padding:8px 10px;font-size:13px;min-width:0;
+  }
+  input[type=range]{flex:1;accent-color:var(--mint)}
+  input[type=color]{width:38px;height:32px;border:1px solid var(--line);border-radius:8px;background:none;padding:2px;cursor:pointer}
+  .val-chip{font-size:11px;color:var(--mint);min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
+
+  .seg{display:flex;gap:6px;flex:1;flex-wrap:wrap}
+  .seg button{flex:1;padding:7px 8px;font-size:12px;border-radius:8px;min-width:56px}
+  .seg button.on{background:var(--mint-dim);border-color:var(--mint);color:var(--mint)}
+
+  .swatches{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+  .sw{width:28px;height:28px;border-radius:8px;border:2px solid rgba(255,255,255,.15);cursor:pointer;padding:0}
+  .sw:hover{transform:scale(1.08);border-color:#fff}
+
+  .emojis{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+  .ej{width:34px;height:34px;padding:0;font-size:18px;border-radius:8px;background:#0d131b}
+
+  .export-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .export-grid .full{grid-column:1 / -1}
+
+  .toast{
+    position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(80px);
+    background:#142520;border:1px solid var(--mint);color:#e9fff8;
+    padding:10px 18px;border-radius:999px;font-size:13px;font-weight:700;
+    box-shadow:0 10px 30px rgba(0,0,0,.5);transition:.25s ease;z-index:50;pointer-events:none;opacity:0;
+  }
+  .toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="dot"></div>
+    <div>
+      <h1>스트림덱 아이콘 메이커</h1>
+      <div class="sub">이미지 업로드 · Ctrl+V · 이모지 → PNG / .ico / .bmp / .h / ZIP</div>
+    </div>
+  </div>
+  <div class="badge">설치 0 · 서버 전송 0</div>
+</header>
+
+<main>
+  <!-- LEFT: 4x2 Deck + Canvas Stage -->
+  <section class="card">
+    <div class="card-title">
+      <span>🎛️ 4×2 스트림덱 8칸 미리보기</span>
+      <small id="activeSlotText">선택: 1번 버튼</small>
+    </div>
+    <div class="deck-shell">
+      <div class="deck-grid" id="deckGrid"></div>
+    </div>
+
+    <div class="stage-wrap">
+      <div class="drop-zone" id="dropZone" title="드래그해서 이미지 위치 조절 / 파일 끌어다 놓기">
+        <canvas id="editorCanvas" width="512" height="512"></canvas>
+      </div>
+      <div class="stage-hint">
+        사진을 끌어다 놓거나 <b>Ctrl+V</b>로 바로 붙여넣기!<br>
+        화면 안에서 <b>드래그</b>하면 위치가 움직여요.
+      </div>
+      <div class="quick-bar">
+        <label class="btn primary" for="fileInput">📁 이미지 불러오기</label>
+        <input id="fileInput" type="file" accept="image/*" />
+        <button id="btnPaste">📋 붙여넣기</button>
+        <button id="btnCenter">🎯 중앙 정렬</button>
+        <button class="danger" id="btnClearImg">🗑️ 비우기</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: Controls & Export -->
+  <section class="card">
+    <div class="card-title">
+      <span>🎨 버튼 꾸미기</span>
+      <small>자동 저장됨 (localStorage)</small>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-row">
+        <label class="lbl">버튼 이름</label>
+        <input type="text" id="inpLabel" maxlength="16" placeholder="예: 유튜브, 음소거, 디스코드" />
+      </div>
+      <div class="ctrl-row">
+        <label class="lbl">이름 표시</label>
+        <div class="seg" id="segLabelPos">
+          <button data-v="bottom" class="on">하단 표시</button>
+          <button data-v="none">숨기기</button>
+        </div>
+        <input type="color" id="inpLabelColor" value="#ffffff" title="글자 색" />
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-row">
+        <label class="lbl">이모지</label>
+        <input type="text" id="inpEmoji" maxlength="4" placeholder="이모지 입력 (비우면 이미지 사용)" />
+      </div>
+      <div class="emojis" id="emojiPalette"></div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-row">
+        <label class="lbl">모양</label>
+        <div class="seg" id="segShape">
+          <button data-v="round" class="on">둥근 사각</button>
+          <button data-v="circle">원형</button>
+          <button data-v="square">직각</button>
+        </div>
+      </div>
+      <div class="ctrl-row">
+        <label class="lbl">확대</label>
+        <input type="range" id="rngZoom" min="0.4" max="3.0" step="0.02" value="1.0" />
+        <span class="val-chip" id="zoomVal">100%</span>
+      </div>
+      <div class="ctrl-row">
+        <label class="lbl">흰 배경</label>
+        <div class="seg" id="segBgCut">
+          <button data-v="0" class="on">그대로</button>
+          <button data-v="1">투명하게 지우기</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-row">
+        <label class="lbl">배경색</label>
+        <div class="swatches" id="bgSwatches"></div>
+        <input type="color" id="inpBgColor" value="#101824" title="직접 색상" />
+      </div>
+      <div class="ctrl-row">
+        <label class="lbl">테두리</label>
+        <div class="seg" id="segBorder">
+          <button data-v="1" class="on">네온 켜기</button>
+          <button data-v="0">끄기</button>
+        </div>
+        <input type="color" id="inpBorderColor" value="#2ef2b8" title="테두리 색" />
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="card-title" style="margin-bottom:8px">
+        <span>💾 저장 · 내보내기</span>
+        <small>ESP32 · Windows · Elgato 호환</small>
+      </div>
+      <div class="ctrl-row">
+        <label class="lbl">크기(px)</label>
+        <div class="seg" id="segSize">
+          <button data-v="72">72</button>
+          <button data-v="96">96</button>
+          <button data-v="100" class="on">100</button>
+          <button data-v="128">128</button>
+          <button data-v="256">256</button>
+        </div>
+      </div>
+      <div class="export-grid">
+        <button class="primary" id="btnDlPng">🖼️ PNG 저장</button>
+        <button class="blue" id="btnDlIco">🪟 .ico 저장 (PC용)</button>
+        <button class="blue" id="btnDlBmp">💾 .bmp 저장 (SD카드)</button>
+        <button class="blue" id="btnDlH">⚡ .h 저장 (ESP32)</button>
+        <button class="primary full" id="btnDlZip">📦 8칸 전체 ZIP 저장 (선택 크기 PNG)</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const STORE_KEY = "streamdeckIconMaker.v1";
+  const GRADIENTS = [
+    { name:"다크", v:"#101824" },
+    { name:"투명", v:"transparent" },
+    { name:"민트", v:"linear-gradient(135deg,#0f4c45,#2ef2b8)" },
+    { name:"스카이", v:"linear-gradient(135deg,#0f2952,#38bdf8)" },
+    { name:"퍼플", v:"linear-gradient(135deg,#2e1065,#a855f7)" },
+    { name:"선셋", v:"linear-gradient(135deg,#7c2d12,#fb7185)" },
+    { name:"골드", v:"linear-gradient(135deg,#451a03,#fbbf24)" },
+    { name:"화이트", v:"#ffffff" },
+  ];
+  const EMOJIS = ["🎮","🎧","🎤","📺","💬","🎵","📸","🔇","📚","⏰","💡","🚀","🪄","🔥","⭐","❤️"];
+
+  const defaultSlots = [
+    { label:"유튜브", emoji:"📺", bg:"linear-gradient(135deg,#450a0a,#ef4444)", borderColor:"#ff6b6b" },
+    { label:"디스코드", emoji:"💬", bg:"linear-gradient(135deg,#1e1b4b,#6366f1)", borderColor:"#818cf8" },
+    { label:"음소거", emoji:"🔇", bg:"linear-gradient(135deg,#1f2937,#475569)", borderColor:"#94a3b8" },
+    { label:"캡처", emoji:"📸", bg:"linear-gradient(135deg,#0f4c45,#2ef2b8)", borderColor:"#2ef2b8" },
+    { label:"게임", emoji:"🎮", bg:"linear-gradient(135deg,#0f2952,#38bdf8)", borderColor:"#38bdf8" },
+    { label:"음악", emoji:"🎵", bg:"linear-gradient(135deg,#2e1065,#a855f7)", borderColor:"#c084fc" },
+    { label:"집중타이머", emoji:"⏰", bg:"linear-gradient(135deg,#451a03,#f59e0b)", borderColor:"#fbbf24" },
+    { label:"마술쇼", emoji:"🪄", bg:"linear-gradient(135deg,#101824,#0ea5e9)", borderColor:"#2ef2b8" },
+  ].map((s, i) => ({
+    id: i,
+    label: s.label,
+    labelPos: "bottom",
+    labelColor: "#ffffff",
+    emoji: s.emoji,
+    imgData: "",
+    cutWhite: false,
+    zoom: 1.0,
+    offX: 0,
+    offY: 0,
+    shape: "round",
+    bg: s.bg,
+    borderOn: true,
+    borderColor: s.borderColor,
+  }));
+
+  let slots = loadSlots();
+  let active = 0;
+  let exportSize = 100;
+  const imgCache = new Map(); // slot.id -> { src, rawImg, cutCanvas }
+
+  const deckGrid = document.getElementById("deckGrid");
+  const editorCanvas = document.getElementById("editorCanvas");
+  const ectx = editorCanvas.getContext("2d");
+  const dropZone = document.getElementById("dropZone");
+  const activeSlotText = document.getElementById("activeSlotText");
+  const toastEl = document.getElementById("toast");
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => toastEl.classList.remove("show"), 2000);
+  }
+
+  function loadSlots() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+      if (Array.isArray(raw) && raw.length === 8) return raw;
+    } catch {}
+    return JSON.parse(JSON.stringify(defaultSlots));
+  }
+
+  function saveSlots() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(slots));
+    } catch {
+      toast("저장 공간 초과(이미지 용량이 커요). PNG는 바로 저장 가능!");
+    }
+  }
+
+  // Build 4x2 deck buttons
+  const thumbCanvases = [];
+  for (let i = 0; i < 8; i++) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "slot-btn" + (i === active ? " active" : "");
+    btn.innerHTML = `<canvas width="180" height="180"></canvas><span class="slot-idx">${i + 1}</span>`;
+    btn.addEventListener("click", () => { active = i; syncUI(); });
+    deckGrid.appendChild(btn);
+    thumbCanvases.push(btn.querySelector("canvas"));
+  }
+
+  // Build swatches
+  const bgSwatches = document.getElementById("bgSwatches");
+  GRADIENTS.forEach(g => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "sw";
+    b.title = g.name;
+    b.style.background = g.v === "transparent"
+      ? "repeating-conic-gradient(#555 0% 25%,#222 0% 50%) 50%/10px 10px"
+      : g.v;
+    b.addEventListener("click", () => {
+      slots[active].bg = g.v;
+      saveSlots(); renderAll();
+    });
+    bgSwatches.appendChild(b);
+  });
+
+  // Build emoji palette
+  const emojiPalette = document.getElementById("emojiPalette");
+  EMOJIS.forEach(em => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ej";
+    b.textContent = em;
+    b.addEventListener("click", () => {
+      slots[active].emoji = em;
+      slots[active].imgData = "";
+      document.getElementById("inpEmoji").value = em;
+      saveSlots(); renderAll();
+    });
+    emojiPalette.appendChild(b);
+  });
+
+  // Image white-background flood-fill cutout (edge connected)
+  function makeCutoutCanvas(img) {
+    const maxD = 512;
+    const scale = Math.min(1, maxD / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const w = Math.max(1, Math.round(img.naturalWidth * scale));
+    const h = Math.max(1, Math.round(img.naturalHeight * scale));
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const cx = c.getContext("2d");
+    cx.drawImage(img, 0, 0, w, h);
+    const id = cx.getImageData(0, 0, w, h);
+    const d = id.data;
+    const vis = new Uint8Array(w * h);
+    const isNearWhite = (p) => {
+      const r = d[p], g = d[p+1], b = d[p+2], a = d[p+3];
+      return a < 10 || (r > 232 && g > 232 && b > 232);
+    };
+    const q = [];
+    const push = (x, y) => {
+      const idx = y * w + x;
+      if (x < 0 || y < 0 || x >= w || y >= h || vis[idx]) return;
+      if (!isNearWhite(idx * 4)) return;
+      vis[idx] = 1;
+      q.push(idx);
+    };
+    for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
+    for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
+    let head = 0;
+    while (head < q.length) {
+      const idx = q[head++];
+      d[idx * 4 + 3] = 0;
+      const x = idx % w, y = (idx / w) | 0;
+      push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
+    }
+    cx.putImageData(id, 0, 0);
+    return c;
+  }
+
+  function ensureImage(slot, cb) {
+    if (!slot.imgData) { cb(null); return; }
+    const cached = imgCache.get(slot.id);
+    if (cached && cached.src === slot.imgData) {
+      if (slot.cutWhite && !cached.cutCanvas) {
+        cached.cutCanvas = makeCutoutCanvas(cached.rawImg);
+      }
+      cb(slot.cutWhite ? cached.cutCanvas : cached.rawImg);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      const rec = { src: slot.imgData, rawImg: img, cutCanvas: slot.cutWhite ? makeCutoutCanvas(img) : null };
+      imgCache.set(slot.id, rec);
+      cb(slot.cutWhite ? rec.cutCanvas : rec.rawImg);
+      renderAll();
+    };
+    img.src = slot.imgData;
+  }
+
+  function roundedRectPath(ctx, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function fillBg(ctx, bg, size) {
+    if (bg === "transparent") return;
+    if (bg.startsWith("linear-gradient")) {
+      const cols = bg.match(/#[0-9a-fA-F]{6}/g) || ["#101824", "#2ef2b8"];
+      const grd = ctx.createLinearGradient(0, 0, size, size);
+      grd.addColorStop(0, cols[0]);
+      grd.addColorStop(1, cols[1] || cols[0]);
+      ctx.fillStyle = grd;
+    } else {
+      ctx.fillStyle = bg;
+    }
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  function drawSlot(ctx, slot, size, imgDrawable) {
+    ctx.clearRect(0, 0, size, size);
+    const pad = slot.borderOn ? size * 0.035 : 0;
+    const inner = size - pad * 2;
+    const radius = slot.shape === "circle" ? inner / 2 : slot.shape === "round" ? inner * 0.2 : 0;
+
+    ctx.save();
+    roundedRectPath(ctx, pad, pad, inner, inner, radius);
+    ctx.clip();
+    fillBg(ctx, slot.bg, size);
+
+    const hasLabel = slot.labelPos === "bottom" && slot.label.trim().length > 0;
+    const artCenterY = hasLabel ? size * 0.44 : size * 0.5;
+
+    if (imgDrawable) {
+      const iw = imgDrawable.naturalWidth || imgDrawable.width || 1;
+      const ih = imgDrawable.naturalHeight || imgDrawable.height || 1;
+      const baseScale = Math.min(inner / iw, inner / ih) * (hasLabel ? 0.78 : 0.86);
+      const dw = iw * baseScale * slot.zoom;
+      const dh = ih * baseScale * slot.zoom;
+      const dx = size / 2 - dw / 2 + slot.offX * size;
+      const dy = artCenterY - dh / 2 + slot.offY * size;
+      ctx.drawImage(imgDrawable, dx, dy, dw, dh);
+    } else if (slot.emoji) {
+      ctx.font = `${Math.round(size * (hasLabel ? 0.44 : 0.54) * slot.zoom)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(slot.emoji, size / 2 + slot.offX * size, artCenterY + slot.offY * size);
+    }
+
+    if (hasLabel) {
+      // subtle dark bottom scrim for legibility
+      const sc = ctx.createLinearGradient(0, size * 0.65, 0, size);
+      sc.addColorStop(0, "rgba(0,0,0,0)");
+      sc.addColorStop(1, "rgba(0,0,0,.68)");
+      ctx.fillStyle = sc;
+      ctx.fillRect(0, size * 0.65, size, size * 0.35);
+
+      ctx.font = `700 ${Math.max(10, Math.round(size * 0.135))}px system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillStyle = slot.labelColor || "#fff";
+      ctx.shadowColor = "rgba(0,0,0,.7)";
+      ctx.shadowBlur = size * 0.03;
+      ctx.fillText(slot.label, size / 2, size - pad - size * 0.06, inner * 0.88);
+      ctx.shadowBlur = 0;
+    }
+    ctx.restore();
+
+    if (slot.borderOn) {
+      ctx.save();
+      roundedRectPath(ctx, pad, pad, inner, inner, radius);
+      ctx.strokeStyle = slot.borderColor || "#2ef2b8";
+      ctx.lineWidth = Math.max(2, size * 0.032);
+      ctx.shadowColor = slot.borderColor || "#2ef2b8";
+      ctx.shadowBlur = size * 0.04;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function renderSlotToCanvas(slot, canvas) {
+    const ctx = canvas.getContext("2d");
+    const cached = slot.imgData ? imgCache.get(slot.id) : null;
+    if (slot.imgData && (!cached || cached.src !== slot.imgData)) {
+      drawSlot(ctx, slot, canvas.width, null);
+      ensureImage(slot, (img) => drawSlot(ctx, slot, canvas.width, img));
+    } else {
+      const drawable = cached ? (slot.cutWhite ? (cached.cutCanvas || (cached.cutCanvas = makeCutoutCanvas(cached.rawImg))) : cached.rawImg) : null;
+      drawSlot(ctx, slot, canvas.width, drawable);
+    }
+  }
+
+  function renderAll() {
+    renderSlotToCanvas(slots[active], editorCanvas);
+    const btns = deckGrid.querySelectorAll(".slot-btn");
+    for (let i = 0; i < 8; i++) {
+      btns[i].classList.toggle("active", i === active);
+      renderSlotToCanvas(slots[i], thumbCanvases[i]);
+    }
+  }
+
+  function setSeg(segId, val) {
+    document.querySelectorAll(`#${segId} button`).forEach(b => {
+      b.classList.toggle("on", b.dataset.v === String(val));
+    });
+  }
+
+  function syncUI() {
+    const s = slots[active];
+    activeSlotText.textContent = `선택: ${active + 1}번 버튼 (${s.label || "이름 없음"})`;
+    document.getElementById("inpLabel").value = s.label || "";
+    document.getElementById("inpLabelColor").value = s.labelColor || "#ffffff";
+    document.getElementById("inpEmoji").value = s.emoji || "";
+    document.getElementById("rngZoom").value = s.zoom ?? 1.0;
+    document.getElementById("zoomVal").textContent = Math.round((s.zoom ?? 1.0) * 100) + "%";
+    document.getElementById("inpBorderColor").value = s.borderColor || "#2ef2b8";
+    if (/^#[0-9a-fA-F]{6}$/.test(s.bg)) document.getElementById("inpBgColor").value = s.bg;
+    setSeg("segLabelPos", s.labelPos || "bottom");
+    setSeg("segShape", s.shape || "round");
+    setSeg("segBgCut", s.cutWhite ? "1" : "0");
+    setSeg("segBorder", s.borderOn ? "1" : "0");
+    renderAll();
+  }
+
+  // Bind controls
+  document.getElementById("inpLabel").addEventListener("input", e => {
+    slots[active].label = e.target.value;
+    activeSlotText.textContent = `선택: ${active + 1}번 버튼 (${e.target.value || "이름 없음"})`;
+    saveSlots(); renderAll();
+  });
+  document.getElementById("inpLabelColor").addEventListener("input", e => {
+    slots[active].labelColor = e.target.value; saveSlots(); renderAll();
+  });
+  document.getElementById("inpEmoji").addEventListener("input", e => {
+    slots[active].emoji = e.target.value;
+    if (e.target.value) slots[active].imgData = "";
+    saveSlots(); renderAll();
+  });
+  document.getElementById("rngZoom").addEventListener("input", e => {
+    slots[active].zoom = parseFloat(e.target.value);
+    document.getElementById("zoomVal").textContent = Math.round(slots[active].zoom * 100) + "%";
+    saveSlots(); renderAll();
+  });
+  document.getElementById("inpBgColor").addEventListener("input", e => {
+    slots[active].bg = e.target.value; saveSlots(); renderAll();
+  });
+  document.getElementById("inpBorderColor").addEventListener("input", e => {
+    slots[active].borderColor = e.target.value; saveSlots(); renderAll();
+  });
+
+  const wireSeg = (id, fn) => {
+    document.querySelectorAll(`#${id} button`).forEach(b => {
+      b.addEventListener("click", () => {
+        setSeg(id, b.dataset.v);
+        fn(b.dataset.v);
+      });
+    });
+  };
+  wireSeg("segLabelPos", v => { slots[active].labelPos = v; saveSlots(); renderAll(); });
+  wireSeg("segShape", v => { slots[active].shape = v; saveSlots(); renderAll(); });
+  wireSeg("segBgCut", v => { slots[active].cutWhite = v === "1"; saveSlots(); renderAll(); });
+  wireSeg("segBorder", v => { slots[active].borderOn = v === "1"; saveSlots(); renderAll(); });
+  wireSeg("segSize", v => { exportSize = parseInt(v, 10); });
+
+  // Load image file/blob (compress down to max 512px data URL so localStorage stays light)
+  function loadImageBlob(blob) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const tmp = new Image();
+      tmp.onload = () => {
+        const maxD = 512;
+        const sc = Math.min(1, maxD / Math.max(tmp.naturalWidth || 1, tmp.naturalHeight || 1));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(tmp.naturalWidth * sc));
+        c.height = Math.max(1, Math.round(tmp.naturalHeight * sc));
+        c.getContext("2d").drawImage(tmp, 0, 0, c.width, c.height);
+        slots[active].imgData = c.toDataURL("image/png");
+        slots[active].emoji = "";
+        slots[active].zoom = 1.0;
+        slots[active].offX = 0;
+        slots[active].offY = 0;
+        imgCache.delete(slots[active].id);
+        syncUI(); saveSlots();
+        toast("이미지 적용 완료! 드래그해서 위치 맞추세요");
+      };
+      tmp.src = reader.result;
+    };
+    reader.readAsDataURL(blob);
+  }
+
+  document.getElementById("fileInput").addEventListener("change", e => {
+    const f = e.target.files?.[0];
+    if (f) loadImageBlob(f);
+    e.target.value = "";
+  });
+
+  // Drag-and-drop file onto stage
+  dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("dragover"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+  dropZone.addEventListener("drop", e => {
+    e.preventDefault(); dropZone.classList.remove("dragover");
+    const f = e.dataTransfer?.files?.[0];
+    if (f && f.type.startsWith("image/")) loadImageBlob(f);
+  });
+
+  // Global Ctrl+V paste
+  document.addEventListener("paste", e => {
+    const items = e.clipboardData?.items || [];
+    for (const it of items) {
+      if (it.type.startsWith("image/")) {
+        loadImageBlob(it.getAsFile());
+        return;
+      }
+    }
+  });
+  document.getElementById("btnPaste").addEventListener("click", async () => {
+    try {
+      const items = await navigator.clipboard.read();
+      for (const it of items) {
+        const t = it.types.find(x => x.startsWith("image/"));
+        if (t) { loadImageBlob(await it.getType(t)); return; }
+      }
+      toast("클립보드에 이미지가 없어요. Ctrl+V도 가능해요!");
+    } catch {
+      toast("브라우저 권한상 Ctrl+V로 붙여넣어 주세요!");
+    }
+  });
+
+  document.getElementById("btnCenter").addEventListener("click", () => {
+    slots[active].offX = 0; slots[active].offY = 0; slots[active].zoom = 1.0;
+    syncUI(); saveSlots();
+  });
+  document.getElementById("btnClearImg").addEventListener("click", () => {
+    slots[active].imgData = ""; slots[active].emoji = "";
+    imgCache.delete(slots[active].id);
+    syncUI(); saveSlots();
+  });
+
+  // Drag to pan inside canvas
+  let drag = null;
+  dropZone.addEventListener("pointerdown", e => {
+    dropZone.setPointerCapture(e.pointerId);
+    const rect = dropZone.getBoundingClientRect();
+    drag = { x: e.clientX, y: e.clientY, w: rect.width, ox: slots[active].offX, oy: slots[active].offY };
+  });
+  dropZone.addEventListener("pointermove", e => {
+    if (!drag) return;
+    slots[active].offX = drag.ox + (e.clientX - drag.x) / drag.w;
+    slots[active].offY = drag.oy + (e.clientY - drag.y) / drag.w;
+    renderAll();
+  });
+  const endDrag = () => { if (drag) { drag = null; saveSlots(); } };
+  dropZone.addEventListener("pointerup", endDrag);
+  dropZone.addEventListener("pointercancel", endDrag);
+
+  // ---------- Exporters (100% pure JS, zero CDN!) ----------
+  function renderExportCanvas(slot, size) {
+    return new Promise(resolve => {
+      const c = document.createElement("canvas");
+      c.width = size; c.height = size;
+      ensureImage(slot, (img) => {
+        drawSlot(c.getContext("2d"), slot, size, img);
+        resolve(c);
+      });
+    });
+  }
+
+  function safeName(slot, i) {
+    const clean = (slot.label || `btn${i + 1}`).replace(/[^\w가-힣-]+/g, "_").slice(0, 24);
+    return `${String(i + 1).padStart(2, "0")}_${clean || "icon"}`;
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function canvasToPngBytes(c) {
+    return new Promise(resolve => {
+      c.toBlob(async blob => {
+        resolve(new Uint8Array(await blob.arrayBuffer()));
+      }, "image/png");
+    });
+  }
+
+  // True Windows .ICO wrapping PNG bytes
+  function wrapPngAsIco(pngBytes, size) {
+    const out = new Uint8Array(22 + pngBytes.length);
+    const dv = new DataView(out.buffer);
+    dv.setUint16(0, 0, true); // reserved
+    dv.setUint16(2, 1, true); // ICO type
+    dv.setUint16(4, 1, true); // 1 image
+    out[6] = size >= 256 ? 0 : size;
+    out[7] = size >= 256 ? 0 : size;
+    out[8] = 0; out[9] = 0;
+    dv.setUint16(10, 1, true); // planes
+    dv.setUint16(12, 32, true); // bpp
+    dv.setUint32(14, pngBytes.length, true);
+    dv.setUint32(18, 22, true); // offset
+    out.set(pngBytes, 22);
+    return out;
+  }
+
+  // True uncompressed 24-bit BGR BMP (ESP32 / SD card friendly)
+  function canvasToBmpBytes(c) {
+    const w = c.width, h = c.height;
+    const data = c.getContext("2d").getImageData(0, 0, w, h).data;
+    const rowBytes = Math.ceil((w * 3) / 4) * 4;
+    const pixSize = rowBytes * h;
+    const out = new Uint8Array(54 + pixSize);
+    const dv = new DataView(out.buffer);
+    out[0] = 0x42; out[1] = 0x4D; // BM
+    dv.setUint32(2, 54 + pixSize, true);
+    dv.setUint32(10, 54, true);
+    dv.setUint32(14, 40, true); // BITMAPINFOHEADER
+    dv.setInt32(18, w, true);
+    dv.setInt32(22, h, true); // bottom-up
+    dv.setUint16(26, 1, true);
+    dv.setUint16(28, 24, true);
+    dv.setUint32(34, pixSize, true);
+    for (let y = 0; y < h; y++) {
+      const sy = h - 1 - y;
+      const ro = 54 + y * rowBytes;
+      for (let x = 0; x < w; x++) {
+        const p = (sy * w + x) * 4;
+        const a = data[p + 3] / 255;
+        const r = Math.round(data[p] * a + 11 * (1 - a));
+        const g = Math.round(data[p + 1] * a + 15 * (1 - a));
+        const b = Math.round(data[p + 2] * a + 20 * (1 - a));
+        out[ro + x * 3] = b;
+        out[ro + x * 3 + 1] = g;
+        out[ro + x * 3 + 2] = r;
+      }
+    }
+    return out;
+  }
+
+  // RGB565 C header for ESP32-S3 LVGL / TFT_eSPI
+  function canvasToCHeader(c, varName) {
+    const w = c.width, h = c.height;
+    const data = c.getContext("2d").getImageData(0, 0, w, h).data;
+    const vals = [];
+    for (let i = 0; i < w * h; i++) {
+      const p = i * 4;
+      const a = data[p + 3] / 255;
+      const r = Math.round(data[p] * a + 11 * (1 - a));
+      const g = Math.round(data[p + 1] * a + 15 * (1 - a));
+      const b = Math.round(data[p + 2] * a + 20 * (1 - a));
+      const rgb565 = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+      vals.push("0x" + rgb565.toString(16).padStart(4, "0"));
+    }
+    let lines = [
+      `// StreamDeck Icon Maker — ${w}x${h} RGB565`,
+      `#pragma once`,
+      `#include <stdint.h>`,
+      `const uint16_t ${varName}_W = ${w};`,
+      `const uint16_t ${varName}_H = ${h};`,
+      `const uint16_t ${varName}[${w * h}] = {`,
+    ];
+    for (let i = 0; i < vals.length; i += 12) {
+      lines.push("  " + vals.slice(i, i + 12).join(", ") + ",");
+    }
+    lines.push("};", "");
+    return lines.join("\n");
+  }
+
+  // Pure-JS STORE ZIP (uncompressed, CRC32) — zero CDN!
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(bytes) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function makeZip(files) {
+    const enc = new TextEncoder();
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const f of files) {
+      const nameB = enc.encode(f.name);
+      const data = f.data;
+      const crc = crc32(data);
+      const lfh = new Uint8Array(30 + nameB.length);
+      const lv = new DataView(lfh.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true); // UTF-8
+      lv.setUint16(8, 0, true); // store
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, data.length, true);
+      lv.setUint32(22, data.length, true);
+      lv.setUint16(26, nameB.length, true);
+      lfh.set(nameB, 30);
+      locals.push(lfh, data);
+
+      const cdh = new Uint8Array(46 + nameB.length);
+      const cv = new DataView(cdh.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true);
+      cv.setUint32(24, data.length, true);
+      cv.setUint16(28, nameB.length, true);
+      cv.setUint32(42, offset, true);
+      cdh.set(nameB, 46);
+      centrals.push(cdh);
+      offset += lfh.length + data.length;
+    }
+    const cdSize = centrals.reduce((s, a) => s + a.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, offset, true);
+    return new Blob([...locals, ...centrals, eocd], { type: "application/zip" });
+  }
+
+  document.getElementById("btnDlPng").addEventListener("click", async () => {
+    const c = await renderExportCanvas(slots[active], exportSize);
+    const bytes = await canvasToPngBytes(c);
+    downloadBlob(new Blob([bytes], { type: "image/png" }), `${safeName(slots[active], active)}_${exportSize}.png`);
+    toast(`PNG (${exportSize}×${exportSize}) 저장 완료!`);
+  });
+  document.getElementById("btnDlIco").addEventListener("click", async () => {
+    const sz = Math.min(256, exportSize);
+    const c = await renderExportCanvas(slots[active], sz);
+    const ico = wrapPngAsIco(await canvasToPngBytes(c), sz);
+    downloadBlob(new Blob([ico], { type: "image/x-icon" }), `${safeName(slots[active], active)}_${sz}.ico`);
+    toast(`.ico (${sz}×${sz}) 저장 완료!`);
+  });
+  document.getElementById("btnDlBmp").addEventListener("click", async () => {
+    const c = await renderExportCanvas(slots[active], exportSize);
+    const bmp = canvasToBmpBytes(c);
+    downloadBlob(new Blob([bmp], { type: "image/bmp" }), `${safeName(slots[active], active)}_${exportSize}.bmp`);
+    toast(`.bmp (${exportSize}×${exportSize}) 저장 완료!`);
+  });
+  document.getElementById("btnDlH").addEventListener("click", async () => {
+    const c = await renderExportCanvas(slots[active], exportSize);
+    const varName = `icon_btn_${active + 1}`;
+    const hdr = canvasToCHeader(c, varName);
+    downloadBlob(new Blob([hdr], { type: "text/plain" }), `${varName}_${exportSize}.h`);
+    toast(`ESP32 .h (${exportSize}×${exportSize} RGB565) 저장 완료!`);
+  });
+  document.getElementById("btnDlZip").addEventListener("click", async () => {
+    const files = [];
+    for (let i = 0; i < 8; i++) {
+      const c = await renderExportCanvas(slots[i], exportSize);
+      const png = await canvasToPngBytes(c);
+      files.push({ name: `${safeName(slots[i], i)}_${exportSize}.png`, data: png });
+    }
+    downloadBlob(makeZip(files), `streamdeck_icons_8ea_${exportSize}px.zip`);
+    toast(`8칸 전체 ZIP (${exportSize}×${exportSize}) 저장 완료!`);
+  });
+
+  syncUI();
+})();
+</script>
+</body>
+</html>
