@@ -20,6 +20,12 @@
 
   <!-- ── HUD ─────────────────────────────────────────── -->
   <div id="hud">
+    <!-- FPS 카툰 총기 뷰모델 (v2.0 · weapons.js가 반동/재장전 틸트 구동) -->
+    <div id="fpsView">
+      <img id="fpsGun" src="assets/sprites/fps_ar.webp" alt="" draggable="false">
+      <div id="fpsFlash"></div>
+    </div>
+
     <div id="topLeft">
       <canvas id="minimap" width="300" height="300"></canvas>
       <div id="mmLabel">RADAR · 90m</div>
@@ -118,7 +124,7 @@
   <div id="title">
     <div class="tCard">
       <div class="tLogo">사이버 <em>아레나</em></div>
-      <div class="tSub">CYBER ARENA · v1.0 · NEON SURVIVAL</div>
+      <div class="tSub">CYBER ARENA · v2.0 · NEON SURVIVAL</div>
       <p class="tDesc">200m 네온 도심에 로봇 생존자 12명과 투입!<br>무기를 줍고, 자기장을 피하고, <b>최후의 1인</b>이 되어라!</p>
       <button id="btnStart">▶ 탭해서 시작</button>
       <div id="bestRec">최고 기록 불러오는 중…</div>

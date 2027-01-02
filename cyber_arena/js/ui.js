@@ -79,6 +79,11 @@ export class UI {
     this.app.dataset.state = s;
     if (s !== 'play') {
       this.app.classList.remove('fps', 'scope');
+      // FPS 카툰 총기 오버레이 숨김 (v2.0)
+      const fv = $('fpsView'), ff = $('fpsFlash');
+      if (fv) fv.style.display = 'none';
+      if (ff) ff.classList.remove('on');
+      if (this.g.weapons) { this.g.weapons._fpsGunShown = false; this.g.weapons._fpsFlashOn = false; this.g.weapons._fpsGunTransform = ''; }
       if (s === 'title') this.updateBestDisplay();
     }
   }

@@ -19,6 +19,14 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 #app.ready #loading { display: none; }
 
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
+
+/* ── FPS 카툰 총기 뷰모델 (v2.0) ── */
+#fpsView { position: absolute; right: -1.6vw; bottom: -2.2vh; width: clamp(300px, 44vw, 640px); aspect-ratio: 1057 / 598;
+  display: none; pointer-events: none; transform-origin: 86% 94%; will-change: transform; }
+#fpsGun { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; }
+#fpsFlash { position: absolute; left: -3%; top: 2%; width: 26%; aspect-ratio: 1; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, rgba(255,255,255,.98) 0%, rgba(170,242,255,.92) 28%, rgba(53,214,255,.5) 55%, rgba(53,214,255,0) 72%); }
+#fpsFlash.on { opacity: 1; }
 #app[data-state="title"] #hud, #app[data-state="cutscene"] #hud { opacity: 0; }
 #hud button { pointer-events: auto; }
 
@@ -271,6 +279,7 @@ body.touch #touchControls { display: block; }
   #btnReload { right: 136px; bottom: 70px; width: 44px; height: 44px; }
   #btnJump { right: 96px; bottom: 16px; width: 50px; height: 50px; }
   #btnCrouch { right: 150px; bottom: 18px; width: 44px; height: 44px; }
+  #fpsView { width: clamp(230px, 40vw, 420px); right: -1vw; bottom: -3vh; }
   #toasts { bottom: 66px; }
   #healBar, #reloadHint { bottom: 100px; }
   #swapPrompt { bottom: 130px; }

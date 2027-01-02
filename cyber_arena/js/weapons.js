@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// 사이버 아레나 · weapons.js — 무기 모델·발사·탄도·재장전·수류탄·이펙트
+// 사이버 아레나 · weapons.js — 무기 모델·발사·탄도·재장전·수류탄·이펙트 (v2.0 카툰 FPS 뷰모델)
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { CFG, WEAPONS } from './data.js';
@@ -67,6 +67,7 @@ export class Weapons {
     this.g = g;
     this.prevFiring = false;
     this.flashT = 0;
+    this.fpsFlashT = 0;
     this.tracers = [];
     for (let i = 0; i < TRACER_N; i++) this.tracers.push({ life: 0, ox: 0, oy: 0, oz: 0, tx: 0, ty: 0, tz: 0, r: 1, g: 1, b: 1 });
     this.tracerPos = new Float32Array(TRACER_N * 6);
@@ -99,32 +100,15 @@ export class Weapons {
     this.flashWorld = new THREE.Sprite(this.flashMat);
     this.flashWorld.scale.set(1.5, 1.5, 1); this.flashWorld.visible = false;
     g.scene.add(this.flashWorld);
-    this.flashVM = new THREE.Sprite(this.flashMat.clone());
-    this.flashVM.scale.set(0.55, 0.55, 1); this.flashVM.visible = false;
 
-    // FPS 뷰모델 (카메라 자식)
+    // FPS 카툰 총기 뷰모델 (DOM 오버레이 #fpsView — weapons.update가 반동·흔들림·재장전 틸트 구동)
     g.scene.add(g.camera);
-    this.vm = new THREE.Group();
-    this.vm.position.set(0.32, -0.3, -0.98);
-    this.vm.rotation.set(0.04, 0.03, 0);
-    g.camera.add(this.vm);
-    g.camera.add(this.flashVM);
-    this.flashVM.position.set(0.34, -0.27, -1.36);
-    this.vmBody = new THREE.Group();
-    this.vmBody.scale.set(0.58, 0.58, 0.58);
-    this.vm.add(this.vmBody);
-    this.vmModels = {};
-    for (const id of Object.keys(WEAPONS)) {
-      const m = makeGunModel(id); m.visible = false; this.vmModels[id] = m; this.vmBody.add(m);
-    }
-    // 팔/장갑
-    const skin = new THREE.MeshLambertMaterial({ color: 0x2b3446 });
-    const glove = new THREE.MeshLambertMaterial({ color: 0x1a2130 });
-    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.34), skin); armR.position.set(0.03, -0.09, 0.2); this.vmBody.add(armR);
-    const handR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.14), glove); handR.position.set(0.02, -0.06, 0.05); this.vmBody.add(handR);
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.42), skin); armL.position.set(-0.13, -0.1, -0.12); armL.rotation.y = 0.35; this.vmBody.add(armL);
-    const handL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.14), glove); handL.position.set(-0.06, -0.05, -0.3); this.vmBody.add(handL);
-    this.vm.visible = false;
+    this.fpsViewEl = document.getElementById('fpsView');
+    this.fpsFlashEl = document.getElementById('fpsFlash');
+    this._fpsGunShown = false;
+    this._fpsFlashOn = false;
+    this._fpsGunTransform = '';
+    this._fpsWeaponId = null;
 
     // 수류탄 풀
     this.grenades = [];
@@ -143,8 +127,8 @@ export class Weapons {
     const p = this.g.player;
     const w = p.weapon;
     p.setGunModel(w ? w.id : null);
-    const id = w ? w.id : null;
-    for (const k of Object.keys(this.vmModels)) this.vmModels[k].visible = (k === id);
+    this._fpsWeaponId = w ? w.id : null;
+    this._fpsGunTransform = '';
   }
 
   // ── 이펙트 ──────────────────────────────────────────────
@@ -265,9 +249,11 @@ export class Weapons {
     this.flashT = 0.055;
     const fwdX = -Math.sin(p.yaw), fwdZ = -Math.cos(p.yaw);
     if (p.view === 'fps') {
-      this.flashVM.visible = true;
+      this.fpsFlashT = 0.055;   // DOM 뷰모델 총구 화염
     } else {
-      this.flashWorld.position.set(p.pos.x + fwdX * 1.0 + 0.25, p.pos.y + 1.3, p.pos.z + fwdZ * 1.0);
+      // TPS 주인공 스프라이트(hero_back_aim) 총구 위치: 오른쪽 0.68m · 위 1.48m · 앞 0.3m
+      const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+      this.flashWorld.position.set(p.pos.x + fwdX * 0.3 + rx * 0.68, p.pos.y + 1.48, p.pos.z + fwdZ * 0.3 + rz * 0.68);
       this.flashWorld.visible = true;
     }
     g.ui.flashCrosshair();
@@ -358,7 +344,7 @@ export class Weapons {
     // 머즐 플래시 끄기
     if (this.flashT > 0) {
       this.flashT -= dt;
-      if (this.flashT <= 0) { this.flashWorld.visible = false; this.flashVM.visible = false; }
+      if (this.flashT <= 0) { this.flashWorld.visible = false; }
     }
     // 트레이서
     for (let i = 0; i < TRACER_N; i++) {
@@ -422,19 +408,36 @@ export class Weapons {
       if (this.boomT <= 0) this.boom.visible = false;
     }
 
-    // FPS 뷰모델 자세
+    // FPS 카툰 총기 뷰모델 자세 (DOM 오버레이: 흔들림·반동·재장전 틸트·스코프 숨김)
     const isFps = p.view === 'fps';
-    this.vm.visible = isFps && p.alive && g.state === 'play' && !(p.weaponDef && p.weaponDef.scope);
-    if (isFps) {
+    const hasScope = !!(p.weaponDef && p.weaponDef.scope);
+    const showGun = isFps && p.alive && g.state === 'play' && !hasScope;
+    if (showGun !== this._fpsGunShown) {
+      this._fpsGunShown = showGun;
+      if (this.fpsViewEl) this.fpsViewEl.style.display = showGun ? 'block' : 'none';
+    }
+    if (showGun && this.fpsViewEl) {
       const sp = Math.hypot(p._vx || 0, p._vz || 0);
-      const bob = Math.sin(g.time * 9) * 0.008 * Math.min(1, sp / 4);
-      const bobY = Math.abs(Math.cos(g.time * 9)) * 0.008 * Math.min(1, sp / 4);
-      const rec = p.recoil * 0.035;
+      const mv = Math.min(1, sp / 4);
+      const bobX = Math.sin(g.time * 9) * 1.7 * mv;
+      const bobY = Math.abs(Math.cos(g.time * 9)) * 1.7 * mv;
+      const rec = Math.min(1.6, p.recoil || 0);
       const rl = p.reloading && p.weaponDef ? 1 - p.reloadT / p.weaponDef.reload : 0;
-      const rlTilt = p.reloading ? -0.7 * Math.sin(Math.min(1, rl) * Math.PI) : 0;
-      this.vm.position.set(0.32 + bob, -0.3 - bobY - rlTilt * 0.06, -0.98 + rec);
-      this.vm.rotation.x = rec * 0.9 + rlTilt * 0.6;
-      this.vm.rotation.z = rlTilt * 0.35;
+      const rlTilt = p.reloading ? Math.sin(Math.min(1, rl) * Math.PI) : 0;
+      const wId = p.weapon ? p.weapon.id : 'ar';
+      const wScale = wId === 'shotgun' ? 1.08 : (wId === 'smg' ? 0.9 : 1);
+      const tx = bobX + rec * 3 - rlTilt * 10;
+      const ty = bobY + rec * 6 + rlTilt * 46;
+      const rot = rec * 3.2 - rlTilt * 17;
+      const sc = wScale * (1 - rlTilt * 0.02);
+      const tr = 'translate(' + tx.toFixed(2) + 'px,' + ty.toFixed(2) + 'px) rotate(' + rot.toFixed(2) + 'deg) scale(' + sc.toFixed(3) + ')';
+      if (tr !== this._fpsGunTransform) { this._fpsGunTransform = tr; this.fpsViewEl.style.transform = tr; }
+    }
+    if (this.fpsFlashT > 0) this.fpsFlashT -= dt;
+    const flashOn = this.fpsFlashT > 0 && showGun;
+    if (flashOn !== this._fpsFlashOn) {
+      this._fpsFlashOn = flashOn;
+      if (this.fpsFlashEl) this.fpsFlashEl.classList.toggle('on', flashOn);
     }
   }
 }
