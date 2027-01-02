@@ -180,6 +180,16 @@
   let muted = false;
   let audioCtx = null;
 
+  // BGM (Suno 'Allstars Arena Clash' · 131초 루프)
+  const bgm = new Audio("assets/bgm.mp3");
+  bgm.loop = true; bgm.volume = 0.36; bgm.preload = "auto";
+  function bgmSync(restart) {
+    if (muted || document.hidden || !running) { try { bgm.pause(); } catch {} return; }
+    if (restart) { try { bgm.currentTime = 0; } catch {} }
+    try { const p = bgm.play(); if (p && p.catch) p.catch(() => {}); } catch {}
+  }
+  document.addEventListener("visibilitychange", () => bgmSync(false));
+
   // Online P2P (PeerJS WebRTC) state
   let netRole = "solo"; // "solo" | "host" | "guest"
   let peer = null, conn = null, roomCode = "", remoteInput = { left:false, right:false, jump:false, atk:false, atkTap:false, chg:false };
@@ -318,6 +328,7 @@
   document.getElementById("btnMute").addEventListener("click", () => {
     muted = !muted;
     document.getElementById("btnMute").textContent = muted ? "🔇" : "🔊";
+    bgmSync(false);
   });
   document.getElementById("btnStart").addEventListener("click", () => { closeNet(); startBattle(false); });
   document.getElementById("btnRematch").addEventListener("click", () => {
@@ -330,6 +341,7 @@
 
   function backToSelect() {
     running = false;
+    bgmSync(false);
     document.getElementById("resultOverlay").style.display = "none";
     document.getElementById("gameWrap").style.display = "none";
     document.getElementById("selectScreen").style.display = "flex";
@@ -380,6 +392,7 @@
     remoteInput = { left:false, right:false, jump:false, atk:false, atkTap:false, chg:false };
     running = true; lastT = performance.now();
     tone(440, 0.12, "triangle", 0.08, 300);
+    bgmSync(true);
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(loop);
   }
@@ -397,6 +410,7 @@
     ultBanner = msg.ub || null;
     if (msg.over) {
       running = false;
+      bgmSync(false);
       const win = msg.winner === 1; // guest is fighter[1]
       document.getElementById("resultTitle").textContent = win ? "🏆 승리!! KO!" : "💥 아쉬워요! KO";
       document.getElementById("resultTitle").style.color = win ? "#2ef2b8" : "#ff5a6e";
@@ -734,6 +748,7 @@
     // KO check
     if (fighters[0].hp <= 0 || fighters[1].hp <= 0) {
       running = false;
+      bgmSync(false);
       const win = fighters[1].hp <= 0;
       document.getElementById("resultTitle").textContent = win ? "🏆 승리!! KO!" : "💥 아쉬워요! KO";
       document.getElementById("resultTitle").style.color = win ? "#2ef2b8" : "#ff5a6e";

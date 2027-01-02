@@ -84,7 +84,27 @@ var Sound = {
   setMuted: function (m) {
     this.muted = !!m;
     if (this.master) { try { this.master.gain.value = this.muted ? 0 : 0.5; } catch (e) {} }
+    this.bgmSync(false);
   },
+  // BGM (Suno 'Rainbow Wave Hop' · 77.60초 루프)
+  bgm: null, bgmWanted: false,
+  bgmInit: function () {
+    if (this.bgm) return this.bgm;
+    try {
+      var a = new Audio('assets/bgm.mp3');
+      a.loop = true; a.volume = 0.36; a.preload = 'auto';
+      this.bgm = a;
+    } catch (e) { this.bgm = null; }
+    return this.bgm;
+  },
+  bgmSync: function (restart) {
+    var a = this.bgmInit();
+    if (!a) return;
+    if (!this.bgmWanted || this.muted || document.hidden) { try { a.pause(); } catch (e) { return; } return; }
+    if (restart) { try { a.currentTime = 0; } catch (e) { /* ignore */ } }
+    try { var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ }
+  },
+  bgmSet: function (on, restart) { this.bgmWanted = !!on; this.bgmSync(restart); },
   tone: function (f0, f1, dur, type, vol, delay, attack) {
     var c = this.ctx; if (!c) return;
     try {
@@ -392,6 +412,7 @@ function startGame() {
   D.nextT = 0.55; D.goldT = 3.6; D.shellT = 7.5;
   releaseAllInput();
   Sound.play('start');
+  Sound.bgmSet(true, true);
   showBanner('🐳 바다로 출발!', 1.1, '#ffffff');
   updateUIButtons();
 }
@@ -404,6 +425,7 @@ function gameOver() {
   if (S.newBest) S.best = S.score;
   saveProgress();
   Sound.play('gameover');
+  Sound.bgmSet(false);
   if (S.newBest) {
     for (var i = 0; i < 3; i++) fxConfetti(rand(300, 980), rand(90, 200), 18, ['#ff6b6b', '#ffb84d', '#ffe66d', '#7ef29a', '#6bc8ff', '#c79bff']);
   }
@@ -414,17 +436,20 @@ function gameOver() {
 function togglePause() {
   if (S.state === 'playing') {
     S.state = 'paused';
+    Sound.bgmSet(false);
     releaseAllInput();
     saveProgress();
     updateUIButtons();
   } else if (S.state === 'paused') {
     S.state = 'playing';
+    Sound.bgmSet(true, false);
     updateUIButtons();
   }
 }
 
 function toTitle() {
   S.state = 'title';
+  Sound.bgmSet(false);
   releaseAllInput();
   pickups.length = 0; hazards.length = 0; particles.length = 0; floaters.length = 0;
   S.banner = null;
@@ -2463,7 +2488,7 @@ function init() {
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       releaseAllInput();
-      if (S.state === 'playing') { S.state = 'paused'; updateUIButtons(); }
+      if (S.state === 'playing') { S.state = 'paused'; Sound.bgmSync(false); updateUIButtons(); }
     }
   });
 
@@ -2474,6 +2499,7 @@ function init() {
   if (btnPause) btnPause.addEventListener('click', function (e) { e.preventDefault(); togglePause(); try { btnPause.blur(); } catch (err) {} });
 
   updateUIButtons();
+  Sound.bgmInit();
 
   // 커버 일러스트 로드 (실패해도 게임은 시작)
   IMG.cover = new Image();

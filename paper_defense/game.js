@@ -44,6 +44,17 @@ const Sound = (() => {
   let ac = null, master = null, noiseBuf = null;
   let muted = !!store.get(KEY_MUTE, false);
 
+  /* ---------- BGM (Suno 'Paper Kingdom March' · 80.20초 루프) ---------- */
+  const bgm = new Audio('assets/bgm.mp3');
+  bgm.loop = true; bgm.volume = 0.35; bgm.preload = 'auto';
+  let bgmWanted = false;
+  function bgmSync(restart){
+    if (!bgmWanted || muted || document.hidden) { try { bgm.pause(); } catch (e) { /* ignore */ } return; }
+    if (restart) { try { bgm.currentTime = 0; } catch (e) { /* ignore */ } }
+    try { const p = bgm.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ }
+  }
+  function bgmSet(on, restart){ bgmWanted = !!on; bgmSync(restart); }
+
   function ensure(){
     if (ac) return ac;
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -65,6 +76,7 @@ const Sound = (() => {
   function setMuted(m){
     muted = !!m; store.set(KEY_MUTE, muted);
     if (master && ac) { try { master.gain.setTargetAtTime(muted ? 0 : 0.55, ac.currentTime, 0.02); } catch (e) {} }
+    bgmSync(false);
   }
   function toggle(){ setMuted(!muted); return muted; }
 
@@ -131,7 +143,7 @@ const Sound = (() => {
     clear(){ [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => osc({ freq: f, dur: 0.3, type: 'triangle', vol: 0.18, delay: i * 0.1 })); noise({ dur: 0.5, vol: 0.12, freq: 4000, q: 0.4, type: 'highpass', delay: 0.1 }); }
   };
 
-  return { unlock, toggle, setMuted, get muted(){ return muted; }, fx };
+  return { unlock, toggle, setMuted, get muted(){ return muted; }, fx, bgm, bgmSet, bgmSync };
 })();
 
 /* ============================ 2. 게임 데이터 ============================ */
@@ -2301,6 +2313,7 @@ function startGame(){
   hideOverlays(); setState('playing');
   startWave(1);
   Sound.fx.click();
+  Sound.bgmSet(true, true);
   addPopup(W / 2, 790, '👆 드래그! 괴물 아래로 가면 레이저가 쏩니다!', '#2a7de1', 3.4, 22);
   addPopup(W / 2, 836, '내려온 괴물은 칼 스틱맨이 쓱싹!', '#c0306a', 3.4, 21);
   updateHUD(true);
@@ -2309,6 +2322,7 @@ function gameOver(){
   if (state.state !== 'playing') return;
   setState('over');
   Sound.fx.over();
+  Sound.bgmSet(false);
   const isRecord = state.score > state.best;
   if (isRecord){ state.best = state.score; store.set(KEY_BEST, state.best); }
   $('overScore').textContent = state.score;
@@ -2321,6 +2335,7 @@ function gameOver(){
 function showClear(){
   setState('clear');
   Sound.fx.clear();
+  Sound.bgmSet(false);
   const isRecord = state.score > state.best;
   if (isRecord){ state.best = state.score; store.set(KEY_BEST, state.best); }
   $('clearScore').textContent = state.score;
@@ -2333,13 +2348,14 @@ function continueEndless(){
   hideOverlays();
   state.endless = true;
   setState('playing');
+  Sound.bgmSet(true, false);
   startWave(state.wave + 1);
 }
 function togglePause(){
   if (state.state === 'playing'){
-    setState('paused'); showOverlay('pauseOverlay'); Sound.fx.click();
+    setState('paused'); showOverlay('pauseOverlay'); Sound.fx.click(); Sound.bgmSet(false);
   } else if (state.state === 'paused'){
-    hideOverlays(); setState('playing'); Sound.fx.click();
+    hideOverlays(); setState('playing'); Sound.fx.click(); Sound.bgmSet(true, false);
   }
 }
 function updateTitleBest(){ $('titleBest').textContent = state.best; }
@@ -2480,6 +2496,8 @@ window.__pd = {
       snapCount: stats.snapCount, swordAttacks: stats.swordAttacks
     };
   },
+  get bgm(){ return Sound.bgm; },
+  Sound,
   get enemyList(){
     return enemies.filter(e => !e.dead).map(e => ({ id: e.id, kind: e.kind, mode: e.mode, x: Math.round(e.x), y: Math.round(e.y), hp: Math.round(e.hp), face: e.face }));
   },
