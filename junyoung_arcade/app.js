@@ -13,7 +13,7 @@
     { id: '엄마', emoji: '🌸' }
   ];
 
-  // games.json을 못 불러왔을 때 쓰는 기본 목록 (games.json과 같은 내용)
+  // games.json을 못 불러왔을 때 쓰는 기본 목록 (games.json과 같은 내용 · 1~4호)
   var FALLBACK_GAMES = [
     {
       id: 'chicken_egg_hero', no: 1, status: 'live', badge: 'NEW',
@@ -29,9 +29,48 @@
       meta: ['1호 게임', '혼자서 놀기'],
       addedAt: '2027-01-02', today: true, scoreKey: 'chickenEggHero.v1'
     },
-    { id: 'slot-2', no: 2, status: 'coming_soon', badge: 'COMING SOON', title: '2호 게임', description: '준영이의 다음 캐릭터를 기다리는 중이에요!', tags: ['준비중'], meta: ['준비 중', '곧 추가'] },
-    { id: 'slot-3', no: 3, status: 'coming_soon', badge: 'COMING SOON', title: '3호 게임', description: '준영이의 다음 캐릭터를 기다리는 중이에요!', tags: ['준비중'], meta: ['준비 중', '곧 추가'] },
-    { id: 'slot-4', no: 4, status: 'coming_soon', badge: 'COMING SOON', title: '4호 게임', description: '준영이의 다음 캐릭터를 기다리는 중이에요!', tags: ['준비중'], meta: ['준비 중', '곧 추가'] }
+    {
+      id: 'muscle_chicken_slam', no: 2, status: 'live', badge: '리듬 액션',
+      title: '1000톤 근육 닭 케틀벨 팡팡!',
+      tagline: '1000톤 케틀벨로 젤리·벌·프라이팬 악당을 팡팡! PERFECT 타이밍 강타!',
+      description: '1000톤 케틀벨 타이밍 강타! 프라이팬은 피해!',
+      note: '표지 일러스트 · 게임 속은 준영이 진짜 손그림!',
+      url: '../muscle_chicken_slam/',
+      thumb: 'assets/thumb_muscle_chicken.webp',
+      thumbAlt: '1000톤 케틀벨을 든 근육 닭과 젤리·프라이팬 악당 표지 일러스트',
+      character: '1000톤 근육 닭, 케틀벨, 젤리, 벌, 프라이팬, 폭탄',
+      tags: ['근육 닭', '케틀벨', '리듬 액션', '스매시', '준영이 손그림'],
+      meta: ['2호 게임', '혼자서 놀기'],
+      addedAt: '2027-01-02', today: false, scoreKey: 'muscleChickenSlam.v1'
+    },
+    {
+      id: 'paper_defense', no: 3, status: 'live', badge: '디펜스',
+      title: '종이왕국 디펜스',
+      tagline: '괴물들을 막고 아빠 손가락 "딱!"으로 꽃·하트 정화!',
+      description: '괴물들을 막고 아빠 손가락 "딱!"으로 꽃·하트 정화!',
+      note: '표지 일러스트 · 게임 속은 종이 컷아웃 스타일!',
+      url: '../paper_defense/',
+      thumb: 'assets/thumb_paper_defense.webp',
+      thumbAlt: '거대 손가락 \'딱!\'과 종이 스틱맨·고래 물대포가 맞서는 종이왕국 디펜스 표지 일러스트',
+      character: '칼 스틱맨, 레이저 스틱맨, 로켓, 고래 물대포, 꽃게, 왕이빨 팩맨, 핑크 뿔 대장',
+      tags: ['디펜스', '종이왕국', '아빠 손가락', '딱', '꽃', '하트', '스틱맨'],
+      meta: ['3호 게임', '혼자서 놀기'],
+      addedAt: '2027-01-02', today: false, scoreKey: 'paperDefense.v1.best'
+    },
+    {
+      id: 'whale_jump', no: 4, status: 'live', badge: '점프 러너',
+      title: '고래 파도 점프',
+      tagline: '2단 물대포 점프 & 무지개 조개 거대 파도 돌진!',
+      description: '2단 물대포 점프 & 무지개 조개 거대 파도 돌진!',
+      note: '표지 일러스트 · 게임 속은 스케치북 파스텔 바다!',
+      url: '../whale_jump/',
+      thumb: 'assets/thumb_whale_jump.webp',
+      thumbAlt: '파도 위를 날아오르는 고래와 무지개 조개·꽃게 표지 일러스트',
+      character: '고래, 무지개 조개, 파란 물고기, 황금 물고기, 왕이빨 상어, 꽃게',
+      tags: ['고래', '점프 러너', '물대포', '무지개 조개', '파도', '바다', '물고기'],
+      meta: ['4호 게임', '혼자서 놀기'],
+      addedAt: '2027-01-02', today: false, scoreKey: 'whaleJump.v1'
+    }
   ];
 
   var state = loadState();
@@ -98,13 +137,15 @@
   }
 
   // 게임 본체가 자기 localStorage에 남긴 최고점 읽기 (같은 github.io 주소라 저장소를 같이 씀)
+  // · 꼬꼬 대파 히어로·근육 닭·고래: {best, muted} JSON (scoreKey = 'chickenEggHero.v1' 등)
+  // · 종이왕국 디펜스: 최고점 숫자만 저장 (scoreKey = 'paperDefense.v1.best' → JSON.parse 결과가 숫자)
   function readGameBest(game) {
     if (!game || !game.scoreKey) return null;
     try {
       var raw = window.localStorage.getItem(game.scoreKey);
       if (!raw) return 0;
       var o = JSON.parse(raw);
-      if (typeof o === 'number') return o > 0 ? Math.floor(o) : 0;
+      if (typeof o === 'number') return isFinite(o) && o > 0 ? Math.floor(o) : 0;
       var n = Number(o && (o.best != null ? o.best : o.highScore));
       return isFinite(n) && n > 0 ? Math.floor(n) : 0;
     } catch (e) { return null; }
@@ -674,7 +715,7 @@
     if (navigator.share) {
       navigator.share({
         title: '준영이 오락실 🕹️',
-        text: '준영이 손그림으로 만든 가족 게임 모음! 꼬꼬 대파 히어로 한판 해봐요!',
+        text: '준영이 손그림으로 만든 가족 게임 모음! 1호부터 4호까지 한판 해봐요!',
         url: url
       }).catch(function (err) {
         if (err && err.name === 'AbortError') return;
