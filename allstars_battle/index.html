@@ -1,0 +1,821 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>준영이 올스타즈 배틀</title>
+<style>
+  :root{
+    --bg:#0d1321; --panel:#162033; --line:#2d3e5e; --mint:#2ef2b8; --gold:#ffd166;
+    --red:#ff5a6e; --blue:#4cc9f0; --text:#f4f7ff; --muted:#9fb0d0;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+
+  /* Select Screen */
+  #selectScreen{
+    position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+    padding:12px 14px 16px;overflow-y:auto;
+    background:radial-gradient(circle at 50% 10%, #24365a 0%, #0d1321 70%);
+    z-index:20;
+  }
+  .title{font-size:clamp(22px,4vw,34px);font-weight:900;letter-spacing:-.5px;text-align:center;margin:2px 0 4px;text-shadow:0 4px 18px rgba(46,242,184,.35)}
+  .subtitle{font-size:12px;color:var(--gold);font-weight:700;margin-bottom:10px;text-align:center}
+  .sel-info{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px;font-weight:800}
+  .pill{padding:5px 12px;border-radius:999px;background:var(--panel);border:2px solid var(--line)}
+  .pill.p1{border-color:var(--mint);color:var(--mint)}
+  .pill.cpu{border-color:var(--red);color:var(--red)}
+
+  .roster{
+    display:grid;grid-template-columns:repeat(3,minmax(94px,138px));gap:8px;
+    width:100%;max-width:460px;justify-content:center;margin-bottom:12px;
+  }
+  @media(min-width:740px){.roster{grid-template-columns:repeat(5,minmax(112px,132px));max-width:710px}}
+  .card{
+    background:linear-gradient(160deg,#1d2a44,#111827);border:2px solid #304263;border-radius:14px;
+    padding:6px;display:flex;flex-direction:column;align-items:center;cursor:pointer;position:relative;
+    transition:.14s ease;
+  }
+  .card:hover{transform:translateY(-2px);border-color:#5d7cb0}
+  .card.sel-p1{border-color:var(--mint);box-shadow:0 0 18px rgba(46,242,184,.4)}
+  .card.sel-cpu{border-color:var(--red);box-shadow:0 0 18px rgba(255,90,110,.35)}
+  .card img{width:68px;height:68px;object-fit:contain;pointer-events:none}
+  .card .cname{font-size:12px;font-weight:800;margin-top:2px;text-align:center}
+  .card .cskill{font-size:10px;color:var(--muted);text-align:center;line-height:1.2;margin-top:1px}
+  .tag{position:absolute;top:4px;left:5px;font-size:9px;font-weight:900;padding:1px 5px;border-radius:5px;color:#08101c}
+  .tag.p1{background:var(--mint)} .tag.cpu{background:var(--red);color:#fff;left:auto;right:5px}
+
+  .sel-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .btn-start{
+    padding:12px 32px;border:none;border-radius:14px;background:linear-gradient(135deg,#2ef2b8,#00c4ff);
+    color:#061a14;font-size:17px;font-weight:900;cursor:pointer;box-shadow:0 8px 24px rgba(46,242,184,.35);
+  }
+  .btn-sub{
+    padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);
+    color:var(--text);font-size:13px;font-weight:700;cursor:pointer;
+  }
+  .hint-line{font-size:11px;color:var(--muted);margin-top:8px;text-align:center}
+
+  /* Battle Screen */
+  #gameWrap{position:fixed;inset:0;display:none;flex-direction:column;background:#0d1321}
+  #gameCanvas{width:100%;height:100%;display:block;touch-action:none}
+
+  /* Touch controls */
+  .touch-hud{
+    position:fixed;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));
+    padding:0 14px;display:flex;justify-content:space-between;align-items:flex-end;
+    pointer-events:none;z-index:10;
+  }
+  .pad{display:flex;gap:8px;pointer-events:auto}
+  .tbtn{
+    width:58px;height:58px;border-radius:16px;border:2px solid rgba(255,255,255,.28);
+    background:rgba(13,19,33,.62);color:#fff;font-size:20px;font-weight:900;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    backdrop-filter:blur(4px);touch-action:none;
+  }
+  .tbtn span{font-size:9px;font-weight:700;opacity:.9;margin-top:-2px}
+  .tbtn.atk{width:66px;height:66px;border-color:#ffd166;background:rgba(255,193,7,.28)}
+  .tbtn.chg{width:76px;height:76px;border-color:#2ef2b8;background:rgba(46,242,184,.28);box-shadow:0 0 18px rgba(46,242,184,.25)}
+  .tbtn.chg.holding{background:rgba(255,209,102,.65);border-color:#fff;transform:scale(.95)}
+  .tbtn:active{transform:scale(.92)}
+
+  .top-btns{position:fixed;top:10px;right:10px;display:flex;gap:6px;z-index:15}
+  .mini-btn{padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(13,19,33,.7);color:#fff;font-size:12px;font-weight:700;cursor:pointer}
+
+  /* Result Overlay */
+  #resultOverlay{
+    position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
+    background:rgba(7,10,18,.78);backdrop-filter:blur(6px);z-index:30;gap:14px;padding:16px;text-align:center;
+  }
+  #resultTitle{font-size:clamp(34px,7vw,56px);font-weight:900;text-shadow:0 6px 24px rgba(0,0,0,.6)}
+  #resultSub{font-size:15px;color:var(--gold);font-weight:700}
+</style>
+</head>
+<body>
+
+<div id="selectScreen">
+  <div class="title">🥊 준영이 올스타즈 배틀</div>
+  <div class="subtitle">평상시 = ✨ 일러스트 · 기 모을 때 = ✏️ 준영이 진짜 스케치 변신 + 오라 폭발!</div>
+  <div class="sel-info">
+    <div class="pill p1" id="p1Pill">P1: 꼬꼬</div>
+    <div class="pill cpu" id="cpuPill">상대: 갑옷 근육닭</div>
+  </div>
+  <div class="roster" id="roster"></div>
+  <div class="sel-actions">
+    <button class="btn-sub" id="btnPickMode">🎲 랜덤 상대</button>
+    <button class="btn-start" id="btnStart">⚔️ 배틀 시작!</button>
+  </div>
+  <div class="hint-line">PC: A/D(←/→) 이동 · W(Space) 점프 · J/Z 공격 · <b>K/X/Shift 꾹 누르기 = 기 모으기(스케치 변신!)</b></div>
+</div>
+
+<div id="gameWrap">
+  <div class="top-btns">
+    <button class="mini-btn" id="btnMute">🔊</button>
+    <button class="mini-btn" id="btnBack">캐릭터 선택</button>
+  </div>
+  <canvas id="gameCanvas"></canvas>
+  <div class="touch-hud">
+    <div class="pad">
+      <button class="tbtn" id="tLeft">◀</button>
+      <button class="tbtn" id="tRight">▶</button>
+      <button class="tbtn" id="tJump">▲<span>점프</span></button>
+    </div>
+    <div class="pad">
+      <button class="tbtn atk" id="tAtk">⚔️<span>공격</span></button>
+      <button class="tbtn chg" id="tChg">🔥<span>기모으기</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="resultOverlay">
+  <div id="resultTitle">WIN!</div>
+  <div id="resultSub"></div>
+  <div class="sel-actions">
+    <button class="btn-start" id="btnRematch">🔄 한 판 더!</button>
+    <button class="btn-sub" id="btnToSelect">캐릭터 바꾸기</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const ROSTER = [
+    { id:"chicken",        name:"꼬꼬",         color:"#ffd166", hp:100, spd:1.05, atkName:"대파 베기",   ultName:"황금알 3연발!",     ultType:"eggs",    scale:1.0 },
+    { id:"muscle_chicken", name:"갑옷 근육닭",  color:"#38bdf8", hp:128, spd:0.9,  atkName:"초근육 펀치", ultName:"닭 대포 초거대빔!", ultType:"beam",    scale:1.22 },
+    { id:"rabbit_mecha",   name:"토끼 메카",    color:"#ff5a6e", hp:115, spd:0.96, atkName:"강철 집게",   ultName:"레드 캐논 미사일!", ultType:"missiles",scale:1.12 },
+    { id:"titan",          name:"타이탄 메카",  color:"#4cc9f0", hp:132, spd:0.86, atkName:"방패 돌진",   ultName:"블루코어 레이저!",  ultType:"beam",    scale:1.18 },
+    { id:"tuna_robot",     name:"참치마요 로봇",color:"#c084fc", hp:108, spd:1.0,  atkName:"쌍글러브",    ultName:"참치마요 폭풍타!",  ultType:"dash",    scale:0.96 },
+    { id:"toilet",         name:"삼각김밥 변기",color:"#67e8f9", hp:102, spd:1.06, atkName:"물보라 샷",   ultName:"물내림 소용돌이!",  ultType:"wave",    scale:1.05 },
+    { id:"cow",            name:"젖소 건슬링어",color:"#fb923c", hp:104, spd:1.02, atkName:"황금밀 휩",   ultName:"우유총 5연발!",     ultType:"milk",    scale:1.0 },
+    { id:"pig",            name:"핑크 돼지",    color:"#f472b6", hp:112, spd:0.98, atkName:"분홍 진공포", ultName:"꿀꿀 충격파 폭발!", ultType:"shock",   scale:0.98 },
+    { id:"panda",          name:"미니 판다",    color:"#4ade80", hp:96,  spd:1.14, atkName:"앞구르기 킥", ultName:"대나무 힐+무적!",  ultType:"heal",    scale:0.94 },
+  ];
+
+  // Preload both illust & sketch PNGs
+  const imgs = {};
+  for (const c of ROSTER) {
+    imgs[c.id] = { illust: new Image(), sketch: new Image() };
+    imgs[c.id].illust.src = `assets/illust/${c.id}.png`;
+    imgs[c.id].sketch.src = `assets/sketch/${c.id}.png`;
+  }
+
+  let p1Idx = 0, cpuIdx = 1;
+  let muted = false;
+  let audioCtx = null;
+
+  function ensureAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(()=>{});
+  }
+  function tone(freq, dur, type="square", vol=0.06, slide=0) {
+    if (muted) return;
+    try {
+      ensureAudio();
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), audioCtx.currentTime + dur);
+      g.gain.setValueAtTime(vol, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    } catch {}
+  }
+
+  // Roster UI
+  const rosterEl = document.getElementById("roster");
+  function renderRoster() {
+    rosterEl.innerHTML = "";
+    ROSTER.forEach((c, i) => {
+      const div = document.createElement("div");
+      div.className = "card" + (i === p1Idx ? " sel-p1" : "") + (i === cpuIdx ? " sel-cpu" : "");
+      div.innerHTML = `
+        ${i === p1Idx ? '<span class="tag p1">P1</span>' : ""}
+        ${i === cpuIdx ? '<span class="tag cpu">상대</span>' : ""}
+        <img src="assets/illust/${c.id}.png" alt="${c.name}" />
+        <div class="cname">${c.name}</div>
+        <div class="cskill">${c.ultName}</div>
+      `;
+      div.addEventListener("click", () => {
+        if (i === p1Idx) return;
+        p1Idx = i;
+        if (cpuIdx === p1Idx) cpuIdx = (p1Idx + 1) % ROSTER.length;
+        tone(520, 0.06, "triangle", 0.06, 120);
+        renderRoster();
+      });
+      rosterEl.appendChild(div);
+    });
+    document.getElementById("p1Pill").textContent = `P1: ${ROSTER[p1Idx].name}`;
+    document.getElementById("cpuPill").textContent = `상대: ${ROSTER[cpuIdx].name}`;
+  }
+  document.getElementById("btnPickMode").addEventListener("click", () => {
+    let r = Math.floor(Math.random() * ROSTER.length);
+    if (r === p1Idx) r = (r + 1) % ROSTER.length;
+    cpuIdx = r;
+    tone(660, 0.08, "triangle", 0.07, 180);
+    renderRoster();
+  });
+  document.getElementById("btnMute").addEventListener("click", () => {
+    muted = !muted;
+    document.getElementById("btnMute").textContent = muted ? "🔇" : "🔊";
+  });
+  document.getElementById("btnStart").addEventListener("click", startBattle);
+  document.getElementById("btnRematch").addEventListener("click", startBattle);
+  document.getElementById("btnBack").addEventListener("click", backToSelect);
+  document.getElementById("btnToSelect").addEventListener("click", backToSelect);
+
+  function backToSelect() {
+    running = false;
+    document.getElementById("resultOverlay").style.display = "none";
+    document.getElementById("gameWrap").style.display = "none";
+    document.getElementById("selectScreen").style.display = "flex";
+  }
+
+  // Canvas Setup (fixed logical 1280x720 scaled cleanly)
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  const LW = 1280, LH = 720, GROUND = 580;
+
+  function resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(window.innerWidth * dpr);
+    canvas.height = Math.round(window.innerHeight * dpr);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // Game State
+  let running = false, raf = 0, lastT = 0;
+  let fighters = [], projectiles = [], particles = [], floatTexts = [], rings = [];
+  let shake = 0, hitstop = 0, maxFlash = 0, bgDim = 0, ultBanner = null, chargeSoundCd = 0;
+  let keys = { left:false, right:false, jump:false, atk:false, chg:false };
+
+  function makeFighter(charDef, x, facing, isCpu) {
+    return {
+      def: charDef, isCpu, x, y: GROUND, vx: 0, vy: 0, facing,
+      hp: charDef.hp, maxHp: charDef.hp,
+      charge: 0, charging: false, wasMax: false,
+      atkCd: 0, atkTimer: 0, invuln: 0, hurtTimer: 0,
+      dashTimer: 0, beamTimer: 0, shieldTimer: 0,
+      aiTimer: 0.4, aiMode: "approach",
+    };
+  }
+
+  function startBattle() {
+    ensureAudio();
+    document.getElementById("selectScreen").style.display = "none";
+    document.getElementById("resultOverlay").style.display = "none";
+    document.getElementById("gameWrap").style.display = "flex";
+    fighters = [
+      makeFighter(ROSTER[p1Idx], 300, 1, false),
+      makeFighter(ROSTER[cpuIdx], 980, -1, true),
+    ];
+    projectiles = []; particles = []; floatTexts = []; rings = [];
+    shake = 0; hitstop = 0; maxFlash = 0; bgDim = 0; ultBanner = null;
+    keys = { left:false, right:false, jump:false, atk:false, chg:false };
+    running = true; lastT = performance.now();
+    tone(440, 0.12, "triangle", 0.08, 300);
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(loop);
+  }
+
+  // Inputs
+  window.addEventListener("keydown", e => {
+    if (!running) return;
+    if (["ArrowLeft","KeyA"].includes(e.code)) keys.left = true;
+    if (["ArrowRight","KeyD"].includes(e.code)) keys.right = true;
+    if (["ArrowUp","KeyW","Space"].includes(e.code)) keys.jump = true;
+    if (["KeyJ","KeyZ"].includes(e.code)) keys.atk = true;
+    if (["KeyK","KeyX","ShiftLeft","ShiftRight"].includes(e.code)) keys.chg = true;
+  });
+  window.addEventListener("keyup", e => {
+    if (["ArrowLeft","KeyA"].includes(e.code)) keys.left = false;
+    if (["ArrowRight","KeyD"].includes(e.code)) keys.right = false;
+    if (["ArrowUp","KeyW","Space"].includes(e.code)) keys.jump = false;
+    if (["KeyJ","KeyZ"].includes(e.code)) keys.atk = false;
+    if (["KeyK","KeyX","ShiftLeft","ShiftRight"].includes(e.code)) keys.chg = false;
+  });
+  function bindTouch(id, key) {
+    const el = document.getElementById(id);
+    const on = e => { e.preventDefault(); ensureAudio(); keys[key] = true; el.classList.add("holding"); };
+    const off = e => { e.preventDefault(); keys[key] = false; el.classList.remove("holding"); };
+    el.addEventListener("pointerdown", on);
+    el.addEventListener("pointerup", off);
+    el.addEventListener("pointercancel", off);
+    el.addEventListener("pointerleave", off);
+  }
+  bindTouch("tLeft", "left");
+  bindTouch("tRight", "right");
+  bindTouch("tJump", "jump");
+  bindTouch("tAtk", "atk");
+  bindTouch("tChg", "chg");
+
+  function spawnBurst(x, y, color, count=16, spd=280) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = spd * (0.35 + Math.random() * 0.75);
+      particles.push({ x, y, vx: Math.cos(a)*s, vy: Math.sin(a)*s - 60, life: 0.35 + Math.random()*0.3, max: 0.65, r: 4 + Math.random()*6, color, mode: "out" });
+    }
+  }
+  function addText(x, y, txt, color="#fff", size=30) {
+    floatTexts.push({ x, y, txt, color, size, life: 0.9 });
+  }
+  function dealDamage(target, dmg, knockX, color="#ffd166") {
+    if (target.invuln > 0) return;
+    if (target.shieldTimer > 0) { dmg = Math.round(dmg * 0.3); addText(target.x, target.y - 160, "GUARD!", "#4ade80", 24); }
+    target.hp = Math.max(0, target.hp - dmg);
+    target.hurtTimer = 0.22;
+    target.invuln = 0.24;
+    target.vx += knockX;
+    target.vy = Math.min(target.vy, -240);
+    shake = Math.min(18, shake + dmg * 0.5);
+    hitstop = Math.max(hitstop, dmg >= 18 ? 0.08 : 0.035);
+    spawnBurst(target.x, target.y - 90, color, dmg >= 18 ? 22 : 11, dmg >= 18 ? 380 : 220);
+    addText(target.x, target.y - 175, `-${dmg}`, dmg >= 18 ? "#ff5a6e" : "#fff", dmg >= 18 ? 42 : 28);
+    tone(dmg >= 18 ? 130 : 220, 0.14, "sawtooth", 0.08, -90);
+  }
+
+  function doBasicAttack(f, opp) {
+    f.atkCd = 0.38; f.atkTimer = 0.2;
+    tone(380, 0.08, "triangle", 0.06, -120);
+    const dist = Math.abs(opp.x - f.x);
+    if (["chicken","cow","pig","toilet","rabbit_mecha"].includes(f.def.id)) {
+      projectiles.push({
+        owner: f, x: f.x + f.facing * 55, y: f.y - 88, vx: f.facing * 680, vy: 0,
+        r: 14, dmg: 8, color: f.def.color, life: 1.4, label: f.def.id === "cow" ? "🥛" : f.def.id === "chicken" ? "🥚" : f.def.id === "toilet" ? "💧" : "●"
+      });
+    } else if (dist < 165 && Math.abs(opp.y - f.y) < 120) {
+      dealDamage(opp, 10, f.facing * 260, f.def.color);
+    }
+  }
+
+  function releaseUltimate(f, opp) {
+    const pwr = f.charge >= 100 ? 1.5 : 0.7 + (f.charge / 100) * 0.6;
+    const isMax = f.charge >= 100;
+    f.charge = 0; f.wasMax = false;
+    ultBanner = { name: `${f.def.name} · ${f.def.ultName}`, color: f.def.color, life: 1.1 };
+    rings.push({ x: f.x, y: f.y - 85, r: 20, maxR: 280, color: f.def.color, life: 0.45 });
+    shake = Math.max(shake, isMax ? 16 : 9);
+    tone(isMax ? 760 : 520, 0.25, "sawtooth", 0.09, 260);
+    const t = f.def.ultType;
+
+    if (t === "eggs") {
+      [-90, 0, 90].forEach((vy, i) => setTimeout(() => {
+        if (!running) return;
+        projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 95, vx: f.facing * 760, vy, r: isMax ? 26 : 18, dmg: Math.round(13 * pwr), color: "#ffd166", life: 1.8, label: "🥚" });
+      }, i * 110));
+    } else if (t === "milk") {
+      for (let i = 0; i < 5; i++) setTimeout(() => {
+        if (!running) return;
+        projectiles.push({ owner: f, x: f.x + f.facing * 58, y: f.y - 85 + (i%2)*14, vx: f.facing * 820, vy: (i-2)*28, r: 17, dmg: Math.round(7.5 * pwr), color: "#fff", life: 1.6, label: "🥛" });
+      }, i * 80);
+    } else if (t === "missiles") {
+      for (let i = 0; i < 3; i++) setTimeout(() => {
+        if (!running) return;
+        projectiles.push({ owner: f, x: f.x + f.facing * 55, y: f.y - 110 - i*18, vx: f.facing * 640, vy: 0, r: 22, dmg: Math.round(13 * pwr), color: "#ff5a6e", life: 2.0, homing: opp, label: "🚀" });
+      }, i * 140);
+    } else if (t === "beam") {
+      f.beamTimer = isMax ? 0.55 : 0.35;
+      const inFront = (opp.x - f.x) * f.facing > -30 && Math.abs(opp.y - f.y) < 160;
+      if (inFront) dealDamage(opp, Math.round(22 * pwr), f.facing * 420, f.def.color);
+    } else if (t === "dash") {
+      f.dashTimer = 0.28; f.vx = f.facing * 980;
+      setTimeout(() => {
+        if (running && Math.abs(opp.x - f.x) < 220) dealDamage(opp, Math.round(20 * pwr), f.facing * 380, f.def.color);
+      }, 150);
+    } else if (t === "wave") {
+      projectiles.push({ owner: f, x: f.x + f.facing * 70, y: GROUND - 55, vx: f.facing * 540, vy: 0, r: isMax ? 54 : 36, dmg: Math.round(18 * pwr), color: "#38bdf8", life: 2.0, label: "🌀" });
+    } else if (t === "shock") {
+      rings.push({ x: f.x, y: f.y - 60, r: 30, maxR: isMax ? 360 : 250, color: "#f472b6", life: 0.5 });
+      if (Math.abs(opp.x - f.x) < (isMax ? 330 : 230)) dealDamage(opp, Math.round(19 * pwr), Math.sign(opp.x - f.x || f.facing) * 440, "#f472b6");
+    } else if (t === "heal") {
+      const healAmt = Math.round(20 * pwr);
+      f.hp = Math.min(f.maxHp, f.hp + healAmt);
+      f.shieldTimer = isMax ? 3.0 : 2.0;
+      addText(f.x, f.y - 180, `+${healAmt} HP · 무적!`, "#4ade80", 30);
+      spawnBurst(f.x, f.y - 90, "#4ade80", 24, 240);
+    }
+  }
+
+  function updateFighter(f, opp, dt) {
+    if (f.atkCd > 0) f.atkCd -= dt;
+    if (f.atkTimer > 0) f.atkTimer -= dt;
+    if (f.invuln > 0) f.invuln -= dt;
+    if (f.hurtTimer > 0) f.hurtTimer -= dt;
+    if (f.beamTimer > 0) f.beamTimer -= dt;
+    if (f.dashTimer > 0) f.dashTimer -= dt;
+    if (f.shieldTimer > 0) f.shieldTimer -= dt;
+
+    let wantLeft = false, wantRight = false, wantJump = false, wantAtk = false, wantChg = false;
+    if (!f.isCpu) {
+      wantLeft = keys.left; wantRight = keys.right; wantJump = keys.jump;
+      wantAtk = keys.atk; wantChg = keys.chg;
+    } else {
+      // Smart-fun CPU AI
+      f.aiTimer -= dt;
+      const dist = Math.abs(opp.x - f.x);
+      if (f.aiTimer <= 0) {
+        f.aiTimer = 0.45 + Math.random() * 0.55;
+        const r = Math.random();
+        if (r < 0.24) f.aiMode = "charge";
+        else if (dist > 280) f.aiMode = "approach";
+        else if (r < 0.52) f.aiMode = "retreat";
+        else f.aiMode = "fight";
+      }
+      if (f.aiMode === "charge") {
+        wantChg = true;
+        if (f.charge >= 80 && Math.random() < 0.14) { wantChg = false; f.aiMode = "fight"; }
+      } else if (f.aiMode === "approach") {
+        wantLeft = opp.x < f.x; wantRight = opp.x > f.x;
+        if (Math.random() < 0.03) wantAtk = true;
+      } else if (f.aiMode === "retreat") {
+        wantLeft = opp.x > f.x; wantRight = opp.x < f.x;
+        if (Math.random() < 0.04) wantJump = true;
+      } else {
+        wantLeft = opp.x < f.x - 110; wantRight = opp.x > f.x + 110;
+        if (dist < 260 && f.atkCd <= 0 && Math.random() < 0.08) wantAtk = true;
+        if (Math.random() < 0.025) wantJump = true;
+      }
+    }
+
+    // Handle Charge (SKETCH TRANSFORMATION + ANIME AURA!)
+    if (wantChg && f.hurtTimer <= 0) {
+      f.charging = true;
+      f.facing = opp.x >= f.x ? 1 : -1;
+      const prev = f.charge;
+      f.charge = Math.min(100, f.charge + dt * 58);
+      if (!f.wasMax && f.charge >= 100) {
+        f.wasMax = true;
+        maxFlash = 0.35;
+        shake = Math.max(shake, 10);
+        rings.push({ x: f.x, y: f.y - 90, r: 20, maxR: 300, color: "#ffd166", life: 0.4 });
+        addText(f.x, f.y - 210, "⚡ MAX!", "#ffd166", 44);
+        tone(880, 0.22, "triangle", 0.09, 320);
+      }
+      // Pull-in energy particles!
+      if (Math.random() < 0.85) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 110 + Math.random() * 85;
+        particles.push({
+          x: f.x + Math.cos(ang) * rad, y: (f.y - 88) + Math.sin(ang) * rad,
+          tx: f.x, ty: f.y - 88, life: 0.28, max: 0.28, r: 4 + Math.random() * 5,
+          color: f.charge >= 100 ? "#ffd166" : f.def.color, mode: "in"
+        });
+      }
+      if (Math.random() < 0.14) {
+        rings.push({ x: f.x, y: GROUND - 10, r: 30, maxR: 130 + f.charge * 0.8, color: f.charge >= 100 ? "#ffd166" : f.def.color, life: 0.26, flat: true });
+      }
+      chargeSoundCd -= dt;
+      if (chargeSoundCd <= 0 && !f.isCpu) {
+        chargeSoundCd = 0.12;
+        tone(220 + f.charge * 5.2, 0.09, "sine", 0.045, 70);
+      }
+      f.vx *= 0.8;
+    } else {
+      if (f.charging) {
+        f.charging = false;
+        if (f.charge >= 28) releaseUltimate(f, opp);
+        else f.charge = Math.max(0, f.charge - 10);
+      }
+      if (f.dashTimer <= 0) {
+        const mv = (wantRight ? 1 : 0) - (wantLeft ? 1 : 0);
+        f.vx += (mv * 430 * f.def.spd - f.vx) * Math.min(1, dt * 12);
+        if (mv !== 0 && f.hurtTimer <= 0) f.facing = mv;
+      }
+      if (wantJump && f.y >= GROUND - 1) {
+        f.vy = -740;
+        tone(320, 0.09, "triangle", 0.05, 220);
+      }
+      if (wantAtk && f.atkCd <= 0 && f.hurtTimer <= 0) {
+        f.facing = opp.x >= f.x ? 1 : -1;
+        doBasicAttack(f, opp);
+      }
+    }
+
+    // Physics
+    f.vy += 1850 * dt;
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+    if (f.y > GROUND) { f.y = GROUND; f.vy = 0; }
+    f.x = Math.max(85, Math.min(LW - 85, f.x));
+  }
+
+  function step(dt) {
+    if (hitstop > 0) { hitstop -= dt; return; }
+    if (shake > 0) shake = Math.max(0, shake - dt * 32);
+    if (maxFlash > 0) maxFlash = Math.max(0, maxFlash - dt);
+    if (ultBanner) { ultBanner.life -= dt; if (ultBanner.life <= 0) ultBanner = null; }
+
+    const anyoneCharging = fighters.some(f => f.charging);
+    bgDim += ((anyoneCharging ? 0.42 : 0) - bgDim) * Math.min(1, dt * 10);
+
+    updateFighter(fighters[0], fighters[1], dt);
+    updateFighter(fighters[1], fighters[0], dt);
+
+    // Projectiles
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const p = projectiles[i];
+      p.life -= dt;
+      if (p.homing) {
+        const dy = (p.homing.y - 88) - p.y;
+        p.vy += Math.sign(dy) * 520 * dt;
+      }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      const opp = p.owner === fighters[0] ? fighters[1] : fighters[0];
+      if (Math.hypot(p.x - opp.x, p.y - (opp.y - 88)) < p.r + 56) {
+        dealDamage(opp, p.dmg, Math.sign(p.vx) * 260, p.color);
+        projectiles.splice(i, 1); continue;
+      }
+      if (p.life <= 0 || p.x < -80 || p.x > LW + 80) projectiles.splice(i, 1);
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.life -= dt;
+      if (pt.mode === "in") {
+        pt.x += (pt.tx - pt.x) * Math.min(1, dt * 11);
+        pt.y += (pt.ty - pt.y) * Math.min(1, dt * 11);
+      } else {
+        pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 450 * dt;
+      }
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i];
+      r.life -= dt;
+      r.r += (r.maxR - r.r) * Math.min(1, dt * 9);
+      if (r.life <= 0) rings.splice(i, 1);
+    }
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      const t = floatTexts[i];
+      t.life -= dt; t.y -= 55 * dt;
+      if (t.life <= 0) floatTexts.splice(i, 1);
+    }
+
+    // KO check
+    if (fighters[0].hp <= 0 || fighters[1].hp <= 0) {
+      running = false;
+      const win = fighters[1].hp <= 0;
+      document.getElementById("resultTitle").textContent = win ? "🏆 승리!! KO!" : "💥 아쉬워요! KO";
+      document.getElementById("resultTitle").style.color = win ? "#2ef2b8" : "#ff5a6e";
+      document.getElementById("resultSub").textContent = `${fighters[0].def.name} vs ${fighters[1].def.name}`;
+      document.getElementById("resultOverlay").style.display = "flex";
+      tone(win ? 523 : 196, 0.35, "triangle", 0.1, win ? 260 : -80);
+    }
+  }
+
+  function drawArena() {
+    // Sunset stadium sky
+    const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
+    sky.addColorStop(0, "#101b36"); sky.addColorStop(0.65, "#233963"); sky.addColorStop(1, "#3e4b73");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, LW, GROUND);
+
+    // Distant spotlight rays
+    ctx.save();
+    ctx.globalAlpha = 0.08;
+    ctx.fillStyle = "#fff";
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(180 + i * 310, 0);
+      ctx.lineTo(80 + i * 310, GROUND);
+      ctx.lineTo(280 + i * 310, GROUND);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+
+    // Arena floor
+    const fl = ctx.createLinearGradient(0, GROUND, 0, LH);
+    fl.addColorStop(0, "#2c3d5e"); fl.addColorStop(1, "#131c2e");
+    ctx.fillStyle = fl; ctx.fillRect(0, GROUND, LW, LH - GROUND);
+    ctx.fillStyle = "#2ef2b8"; ctx.fillRect(0, GROUND, LW, 4);
+
+    // Grid lines for depth
+    ctx.strokeStyle = "rgba(46,242,184,0.16)"; ctx.lineWidth = 2;
+    for (let x = -200; x <= LW + 200; x += 120) {
+      ctx.beginPath(); ctx.moveTo(x, GROUND); ctx.lineTo(LW/2 + (x - LW/2) * 1.45, LH); ctx.stroke();
+    }
+
+    // Dim + anime speed lines when charging!
+    if (bgDim > 0.02) {
+      ctx.fillStyle = `rgba(5,8,18,${bgDim})`;
+      ctx.fillRect(0, 0, LW, LH);
+      const ch = fighters.find(f => f.charging) || fighters[0];
+      const cx = ch.x, cy = ch.y - 90;
+      ctx.save();
+      ctx.strokeStyle = ch.charge >= 100 ? "rgba(255,209,102,0.55)" : "rgba(255,255,255,0.32)";
+      ctx.lineWidth = 3;
+      const t = performance.now() * 0.015;
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2 + Math.sin(t + i) * 0.05;
+        const r0 = 180 + ((i * 37 + t * 80) % 90);
+        const r1 = 900;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+        ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawFighter(f) {
+    // Shadow
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.42)";
+    ctx.beginPath(); ctx.ellipse(f.x, GROUND + 8, 66 * f.def.scale, 16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Charge Aura Flame!
+    if (f.charging || f.shieldTimer > 0) {
+      const auraCol = f.shieldTimer > 0 ? "#4ade80" : (f.charge >= 100 ? "#ffd166" : f.def.color);
+      const pulse = 1 + Math.sin(performance.now() * 0.03) * 0.14;
+      const grad = ctx.createRadialGradient(f.x, f.y - 90, 12, f.x, f.y - 90, (125 + f.charge * 0.65) * pulse);
+      grad.addColorStop(0, "rgba(255,255,255,0.85)");
+      grad.addColorStop(0.4, auraCol + "bb");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(f.x, f.y - 90, (125 + f.charge * 0.65) * pulse, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Beam
+    if (f.beamTimer > 0) {
+      const bx = f.facing > 0 ? f.x + 50 : 0;
+      const bw = f.facing > 0 ? LW - f.x : f.x - 50;
+      ctx.save();
+      ctx.fillStyle = f.def.color;
+      ctx.shadowColor = f.def.color; ctx.shadowBlur = 30;
+      ctx.fillRect(bx, f.y - 122, bw, 58);
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(bx, f.y - 108, bw, 30);
+      ctx.restore();
+    }
+
+    // Choose SKETCH when charging, ILLUST normally!
+    const pack = imgs[f.def.id];
+    const sprite = f.charging ? pack.sketch : pack.illust;
+    const jx = f.charging ? (Math.random() - 0.5) * (4 + f.charge * 0.08) : 0;
+    const jy = f.charging ? (Math.random() - 0.5) * (3 + f.charge * 0.05) : 0;
+    const bob = f.charging ? 0 : Math.sin(performance.now() * 0.008) * 5;
+    const sizeH = 185 * f.def.scale * (f.charging ? 1.07 : 1.0);
+
+    ctx.save();
+    ctx.translate(f.x + jx, f.y + jy + bob);
+    if (f.hurtTimer > 0 && Math.floor(performance.now() / 50) % 2 === 0) ctx.globalAlpha = 0.55;
+    if (f.facing < 0) ctx.scale(-1, 1);
+
+    if (sprite.complete && sprite.naturalWidth > 0) {
+      const w = sizeH * (sprite.naturalWidth / sprite.naturalHeight);
+      if (f.charging) {
+        ctx.shadowColor = f.charge >= 100 ? "#ffd166" : f.def.color;
+        ctx.shadowBlur = 24;
+      }
+      ctx.drawImage(sprite, -w / 2, -sizeH, w, sizeH);
+    } else {
+      ctx.fillStyle = f.def.color;
+      ctx.fillRect(-45, -140, 90, 140);
+    }
+    ctx.restore();
+
+    // Charge label badge above head when charging
+    if (f.charging) {
+      ctx.save();
+      ctx.font = "900 22px system-ui,sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = f.charge >= 100 ? "#ffd166" : "#fff";
+      ctx.strokeStyle = "#000"; ctx.lineWidth = 4;
+      const lbl = f.charge >= 100 ? "⚡ MAX! 스케치 변신" : `✏️ 기 모으기 ${Math.floor(f.charge)}%`;
+      ctx.strokeText(lbl, f.x, f.y - sizeH - 18);
+      ctx.fillText(lbl, f.x, f.y - sizeH - 18);
+      ctx.restore();
+    }
+  }
+
+  function drawHUD() {
+    const f0 = fighters[0], f1 = fighters[1];
+    // Top HP Bars
+    const drawBar = (x, w, f, flip) => {
+      ctx.fillStyle = "rgba(13,19,33,0.82)";
+      ctx.fillRect(x, 22, w, 28);
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+      ctx.strokeRect(x, 22, w, 28);
+      const pct = Math.max(0, f.hp / f.maxHp);
+      ctx.fillStyle = flip ? "#ff5a6e" : "#2ef2b8";
+      const fillW = (w - 6) * pct;
+      ctx.fillRect(flip ? x + w - 3 - fillW : x + 3, 25, fillW, 22);
+
+      // Charge gauge underneath
+      ctx.fillStyle = "rgba(13,19,33,0.8)";
+      ctx.fillRect(x, 56, w * 0.72, 12);
+      const cp = f.charge / 100;
+      ctx.fillStyle = f.charge >= 100 ? "#ffd166" : f.def.color;
+      ctx.fillRect(flip ? x + w * 0.72 - (w * 0.72 - 2) * cp : x + 1, 57, (w * 0.72 - 2) * cp, 10);
+
+      ctx.font = "900 20px system-ui,sans-serif";
+      ctx.fillStyle = "#fff";
+      ctx.textAlign = flip ? "right" : "left";
+      ctx.fillText(`${f.def.name}  ${f.hp}/${f.maxHp}`, flip ? x + w : x, 92);
+    };
+    drawBar(36, 480, f0, false);
+    drawBar(LW - 516, 480, f1, true);
+
+    // VS badge
+    ctx.font = "900 32px system-ui,sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffd166";
+    ctx.fillText("VS", LW / 2, 46);
+
+    // Ultimate banner
+    if (ultBanner) {
+      ctx.save();
+      ctx.fillStyle = "rgba(10,14,26,0.85)";
+      ctx.fillRect(0, 120, LW, 54);
+      ctx.fillStyle = ultBanner.color;
+      ctx.fillRect(0, 120, LW, 4); ctx.fillRect(0, 170, LW, 4);
+      ctx.font = "900 30px system-ui,sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`⚡ ${ultBanner.name}`, LW / 2, 158);
+      ctx.restore();
+    }
+  }
+
+  function render() {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#080c15";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const sc = Math.min(canvas.width / LW, canvas.height / LH);
+    const ox = (canvas.width - LW * sc) / 2 + (Math.random() - 0.5) * shake * sc * 1.4;
+    const oy = (canvas.height - LH * sc) / 2 + (Math.random() - 0.5) * shake * sc * 1.4;
+    ctx.translate(ox, oy);
+    ctx.scale(sc, sc);
+
+    drawArena();
+    // Rings
+    rings.forEach(r => {
+      ctx.save();
+      ctx.strokeStyle = r.color;
+      ctx.globalAlpha = Math.max(0, r.life * 2);
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      if (r.flat) ctx.ellipse(r.x, r.y, r.r, r.r * 0.25, 0, 0, Math.PI * 2);
+      else ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    fighters.forEach(drawFighter);
+
+    // Projectiles
+    projectiles.forEach(p => {
+      ctx.save();
+      ctx.font = `${Math.round(p.r * 2.1)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.shadowColor = p.color; ctx.shadowBlur = 16;
+      ctx.fillText(p.label, p.x, p.y);
+      ctx.restore();
+    });
+
+    // Particles
+    particles.forEach(pt => {
+      ctx.save();
+      ctx.fillStyle = pt.color;
+      ctx.globalAlpha = Math.max(0, pt.life / pt.max);
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    });
+
+    // Floating texts
+    floatTexts.forEach(t => {
+      ctx.save();
+      ctx.font = `900 ${t.size}px system-ui,sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillStyle = t.color; ctx.strokeStyle = "#000"; ctx.lineWidth = 5;
+      ctx.globalAlpha = Math.min(1, t.life * 2);
+      ctx.strokeText(t.txt, t.x, t.y);
+      ctx.fillText(t.txt, t.x, t.y);
+      ctx.restore();
+    });
+
+    if (maxFlash > 0) {
+      ctx.fillStyle = `rgba(255,245,190,${maxFlash * 0.7})`;
+      ctx.fillRect(0, 0, LW, LH);
+    }
+
+    drawHUD();
+    ctx.restore();
+  }
+
+  function loop(now) {
+    if (!running) return;
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    step(dt);
+    render();
+    raf = requestAnimationFrame(loop);
+  }
+
+  renderRoster();
+})();
+</script>
+</body>
+</html>
