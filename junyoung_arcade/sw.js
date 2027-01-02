@@ -1,5 +1,5 @@
 /* 준영이 오락실 서비스 워커 — 항상 네트워크 우선(늘 최신), 오프라인일 때만 캐시로 보여 줌 */
-const CACHE = 'junyoung-arcade-v3';
+const CACHE = 'junyoung-arcade-v4';
 const PRECACHE = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const PRECACHE = [
   './assets/thumb_paper_defense.webp',
   './assets/thumb_whale_jump.webp',
   './assets/thumb_allstars_battle.webp',
+  './assets/thumb_paper_rocket.webp',
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/icon-maskable-512.png',
