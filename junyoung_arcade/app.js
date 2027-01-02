@@ -1,0 +1,781 @@
+/* 준영이 오락실 — games.json 목록으로 그려지는 가족 아케이드 포털 (외부 라이브러리 없음) */
+(function () {
+  'use strict';
+
+  var STORE_KEY = 'junyoungArcade.v1';
+  var RECENT_MAX = 8;
+  var PLAY_TTL = 6 * 60 * 60 * 1000; // 게임을 다녀온 뒤 6시간 안에 오른 최고점은 '그 게임을 연 사람' 몫으로 기록
+
+  var NICKNAMES = [
+    { id: '준영', emoji: '🎨' },
+    { id: '준희', emoji: '⚽' },
+    { id: '아빠', emoji: '🪄' },
+    { id: '엄마', emoji: '🌸' }
+  ];
+
+  // games.json을 못 불러왔을 때 쓰는 기본 목록 (games.json과 같은 내용)
+  var FALLBACK_GAMES = [
+    {
+      id: 'chicken_egg_hero', no: 1, status: 'live', badge: 'NEW',
+      title: '꼬꼬 대파 히어로',
+      tagline: '대파를 쏘고 달걀후라이를 먹으면 1000톤 근육 닭으로 변신!',
+      description: '준영이가 그린 닭 캐릭터가 주인공! 대파 알을 쏘며 괴물을 물리치고, 달걀후라이를 먹으면 1000톤 근육 닭으로 변신해요.',
+      note: '표지 일러스트 · 게임 속은 준영이 진짜 손그림!',
+      url: '../chicken_egg_hero/',
+      thumb: 'assets/thumb_chicken.webp',
+      thumbAlt: '대파와 닭 모양 알 총을 든 꼬꼬 대파 히어로 표지 일러스트',
+      character: '닭 캐릭터, 대파, 닭 모양 알 총, 벌, 핑크 슬라임',
+      tags: ['닭', '슈팅', '대파', '근육 닭', '준영이 손그림'],
+      meta: ['1호 게임', '혼자서 놀기'],
+      addedAt: '2027-01-02', today: true, scoreKey: 'chickenEggHero.v1'
+    },
+    { id: 'slot-2', no: 2, status: 'coming_soon', badge: 'COMING SOON', title: '2호 게임', description: '준영이의 다음 캐릭터를 기다리는 중이에요!', tags: ['준비중'], meta: ['준비 중', '곧 추가'] },
+    { id: 'slot-3', no: 3, status: 'coming_soon', badge: 'COMING SOON', title: '3호 게임', description: '준영이의 다음 캐릭터를 기다리는 중이에요!', tags: ['준비중'], meta: ['준비 중', '곧 추가'] },
+    { id: 'slot-4', no: 4, status: 'coming_soon', badge: 'COMING SOON', title: '4호 게임', description: '준영이의 다음 캐릭터를 기다리는 중이에요!', tags: ['준비중'], meta: ['준비 중', '곧 추가'] }
+  ];
+
+  var state = loadState();
+  var games = [];
+  var todayGame = null;
+  var filter = 'all';
+  var query = '';
+  var deferredInstall = null;
+  var modalOpen = false;
+  var lastFocus = null;
+  var toastTimer = 0;
+
+  function $(id) { return document.getElementById(id); }
+
+  function fmt(n) {
+    var v = Number(n) || 0;
+    try { return v.toLocaleString('ko-KR'); } catch (e) { return String(v); }
+  }
+
+  // ------------------------------------------------------------ 저장소
+  function defaultState() {
+    return { v: 1, nick: '준영', favs: [], recent: [], scores: {}, seenBest: {}, lastPlay: null };
+  }
+  function validNick(id) {
+    for (var i = 0; i < NICKNAMES.length; i++) if (NICKNAMES[i].id === id) return true;
+    return false;
+  }
+  function loadState() {
+    var s = defaultState();
+    try {
+      var raw = window.localStorage.getItem(STORE_KEY);
+      if (!raw) return s;
+      var o = JSON.parse(raw);
+      if (!o || typeof o !== 'object') return s;
+      if (validNick(o.nick)) s.nick = o.nick;
+      if (Array.isArray(o.favs)) {
+        s.favs = o.favs.filter(function (id) { return typeof id === 'string'; });
+      }
+      if (Array.isArray(o.recent)) {
+        s.recent = o.recent.filter(function (r) { return r && typeof r.id === 'string'; }).slice(0, RECENT_MAX);
+      }
+      if (o.scores && typeof o.scores === 'object') s.scores = o.scores;
+      if (o.seenBest && typeof o.seenBest === 'object') s.seenBest = o.seenBest;
+      if (o.lastPlay && typeof o.lastPlay === 'object' && typeof o.lastPlay.id === 'string') s.lastPlay = o.lastPlay;
+    } catch (e) { /* 저장소를 못 쓰는 환경이면 기본값으로 시작 */ }
+    return s;
+  }
+  function saveState() {
+    try { window.localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 무시 */ }
+  }
+
+  function myScore(nick, gameId) {
+    var row = state.scores[nick];
+    var v = row ? Number(row[gameId]) : 0;
+    return isFinite(v) && v > 0 ? Math.floor(v) : 0;
+  }
+  function setMyScore(nick, gameId, v) {
+    if (!state.scores[nick] || typeof state.scores[nick] !== 'object') state.scores[nick] = {};
+    state.scores[nick][gameId] = v;
+  }
+  function nickEmoji(nick) {
+    for (var i = 0; i < NICKNAMES.length; i++) if (NICKNAMES[i].id === nick) return NICKNAMES[i].emoji;
+    return '🙂';
+  }
+
+  // 게임 본체가 자기 localStorage에 남긴 최고점 읽기 (같은 github.io 주소라 저장소를 같이 씀)
+  function readGameBest(game) {
+    if (!game || !game.scoreKey) return null;
+    try {
+      var raw = window.localStorage.getItem(game.scoreKey);
+      if (!raw) return 0;
+      var o = JSON.parse(raw);
+      if (typeof o === 'number') return o > 0 ? Math.floor(o) : 0;
+      var n = Number(o && (o.best != null ? o.best : o.highScore));
+      return isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    } catch (e) { return null; }
+  }
+
+  function syncScores(announce) {
+    var dirty = false;
+    var credited = [];
+    games.forEach(function (g) {
+      if (g.status !== 'live' || !g.scoreKey) return;
+      var best = readGameBest(g);
+      if (best == null) return;
+      var seen = Number(state.seenBest[g.id]) || 0;
+      if (best > seen) {
+        var who = state.nick;
+        var lp = state.lastPlay;
+        if (lp && lp.id === g.id && validNick(lp.nick) && (Date.now() - Number(lp.t || 0)) < PLAY_TTL) who = lp.nick;
+        if (best > myScore(who, g.id)) {
+          setMyScore(who, g.id, best);
+          credited.push({ who: who, game: g, score: best });
+        }
+        state.seenBest[g.id] = best;
+        dirty = true;
+      } else if (best !== seen) {
+        state.seenBest[g.id] = best;
+        dirty = true;
+      }
+    });
+    if (dirty) saveState();
+    if (announce && credited.length) {
+      var c = credited[0];
+      toast('🏆 ' + c.who + '의 최고점이 ' + fmt(c.score) + '점이 됐어요!');
+    }
+    return credited;
+  }
+
+  // ------------------------------------------------------------ 게임 목록 불러오기
+  function loadGames() {
+    if (!window.fetch) return Promise.resolve(FALLBACK_GAMES);
+    return fetch('games.json', { cache: 'no-store' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        var list = Array.isArray(data) ? data : (data && data.games);
+        if (!Array.isArray(list) || !list.length) throw new Error('빈 games.json');
+        return list;
+      })
+      .catch(function (err) {
+        if (window.console && console.warn) console.warn('[junyoung-arcade] games.json 대신 기본 목록을 씁니다:', err);
+        return FALLBACK_GAMES;
+      });
+  }
+
+  function findGame(id) {
+    for (var i = 0; i < games.length; i++) if (games[i].id === id) return games[i];
+    return null;
+  }
+  function findLiveGame(id) {
+    var g = findGame(id);
+    return g && g.status === 'live' ? g : null;
+  }
+
+  // ------------------------------------------------------------ 렌더: 닉네임 칩
+  function renderNickChips() {
+    var wrap = $('nickChips');
+    wrap.innerHTML = '';
+    NICKNAMES.forEach(function (n) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'nick-chip';
+      b.dataset.nick = n.id;
+      b.setAttribute('aria-pressed', state.nick === n.id ? 'true' : 'false');
+      var em = document.createElement('span');
+      em.textContent = n.emoji; em.setAttribute('aria-hidden', 'true');
+      var nm = document.createElement('span');
+      nm.textContent = n.id;
+      b.appendChild(em); b.appendChild(nm);
+      b.addEventListener('click', function () {
+        if (state.nick === n.id) return;
+        state.nick = n.id;
+        saveState();
+        renderNickChips();
+        renderBoard();
+        renderToday();
+      });
+      wrap.appendChild(b);
+    });
+  }
+
+  // ------------------------------------------------------------ 렌더: 최고점 보드
+  function renderBoard() {
+    var g = todayGame;
+    var scoreEl = $('boardScore');
+    var boxEl = $('boardScoreBox');
+    var labelEl = $('boardLabel');
+    if (g) {
+      $('boardGame').textContent = g.title;
+      var mine = myScore(state.nick, g.id);
+      scoreEl.textContent = mine > 0 ? fmt(mine) : '—';
+      $('boardUnit').hidden = !(mine > 0);
+      boxEl.classList.toggle('is-zero', mine <= 0);
+      labelEl.textContent = mine > 0
+        ? nickEmoji(state.nick) + ' ' + state.nick + '의 최고점! 멋져요 🎉'
+        : nickEmoji(state.nick) + ' ' + state.nick + ' — 아직 기록이 없어요. 한판 해볼까요?';
+    }
+
+    var list = $('rankList');
+    list.innerHTML = '';
+    var rows = NICKNAMES.map(function (n, i) {
+      return { n: n, score: g ? myScore(n.id, g.id) : 0, i: i };
+    });
+    rows.sort(function (a, b) { return (b.score - a.score) || (a.i - b.i); });
+    rows.forEach(function (r, idx) {
+      var li = document.createElement('li');
+      li.className = 'rank-row' + (r.n.id === state.nick ? ' is-me' : '');
+      var no = document.createElement('span');
+      no.className = 'rank-no'; no.textContent = String(idx + 1);
+      var nm = document.createElement('span');
+      nm.className = 'rank-name';
+      nm.textContent = r.n.emoji + ' ' + r.n.id;
+      if (r.n.id === state.nick) {
+        var tag = document.createElement('span');
+        tag.className = 'rank-me-tag'; tag.textContent = '나';
+        nm.appendChild(tag);
+      }
+      var sc = document.createElement('span');
+      sc.className = 'rank-score' + (r.score > 0 ? '' : ' is-zero');
+      sc.textContent = r.score > 0 ? fmt(r.score) + '점' : '기록 없음';
+      li.appendChild(no); li.appendChild(nm); li.appendChild(sc);
+      list.appendChild(li);
+    });
+  }
+
+  // ------------------------------------------------------------ 렌더: 오늘의 게임
+  function renderToday() {
+    var g = todayGame;
+    if (!g) return;
+    $('todayTitle').textContent = g.title;
+    $('todayDesc').textContent = g.tagline || g.description || '';
+    var play = $('todayPlay');
+    play.href = g.url;
+    play.dataset.game = g.id;
+    var thumb = $('todayThumb');
+    thumb.src = g.thumb;
+    thumb.alt = g.thumbAlt || (g.title + ' 표지 일러스트');
+    var bestEl = $('todayBest');
+    var mine = myScore(state.nick, g.id);
+    if (mine > 0) {
+      bestEl.textContent = '🏆 ' + state.nick + ' 최고점 ' + fmt(mine) + '점';
+      bestEl.hidden = false;
+    } else {
+      bestEl.textContent = state.nick + ' — 아직 기록이 없어요. 첫 한판!' ;
+      bestEl.hidden = false;
+    }
+  }
+
+  // ------------------------------------------------------------ 렌더: 최근 플레이
+  function renderRecent() {
+    var row = $('recentRow');
+    row.innerHTML = '';
+    var items = [];
+    state.recent.forEach(function (r) {
+      var g = findLiveGame(r.id);
+      if (g && !items.some(function (x) { return x.g.id === g.id; })) items.push({ r: r, g: g });
+    });
+    if (!items.length) {
+      var g0 = todayGame;
+      if (g0) {
+        var a = document.createElement('a');
+        a.className = 'recent-empty';
+        a.href = g0.url;
+        a.dataset.game = g0.id;
+        a.textContent = '아직 플레이한 게임이 없어요 — 첫 한판 해볼까요? 🎮';
+        row.appendChild(a);
+      } else {
+        var d = document.createElement('div');
+        d.className = 'recent-empty';
+        d.textContent = '아직 플레이한 게임이 없어요.';
+        row.appendChild(d);
+      }
+      return;
+    }
+    items.forEach(function (x) {
+      var a = document.createElement('a');
+      a.className = 'recent-item';
+      a.href = x.g.url;
+      a.dataset.game = x.g.id;
+      var th = document.createElement('span');
+      th.className = 'recent-thumb';
+      var img = document.createElement('img');
+      img.src = x.g.thumb; img.alt = ''; img.width = 44; img.height = 44;
+      img.loading = 'lazy'; img.decoding = 'async';
+      th.appendChild(img);
+      var nm = document.createElement('span');
+      nm.className = 'recent-name'; nm.textContent = x.g.title;
+      a.appendChild(th); a.appendChild(nm);
+      row.appendChild(a);
+    });
+  }
+
+  // ------------------------------------------------------------ 렌더: 게임 그리드
+  function gameMatches(g, q) {
+    if (!q) return true;
+    var hay = [g.title, g.description, g.tagline, g.character, (g.tags || []).join(' ')].join(' ').toLowerCase();
+    return q.split(/\s+/).every(function (w) { return !w || hay.indexOf(w) >= 0; });
+  }
+  function visibleGames() {
+    var q = query.trim().toLowerCase();
+    var list = games.filter(function (g) { return gameMatches(g, q); });
+    if (filter === 'fav') {
+      list = list.filter(function (g) { return g.status === 'live' && state.favs.indexOf(g.id) >= 0; });
+    }
+    return list;
+  }
+
+  function buildCard(g, i) {
+    var live = g.status === 'live';
+    var art = document.createElement('article');
+    art.className = 'game-card ' + (live ? 'is-live' : 'is-coming');
+    art.dataset.id = g.id;
+    art.style.setProperty('--i', String(Math.min(i, 8)));
+
+    var thumb = document.createElement('div');
+    thumb.className = 'card-thumb';
+
+    if (live) {
+      var img = document.createElement('img');
+      img.src = g.thumb;
+      img.alt = g.thumbAlt || (g.title + ' 썸네일');
+      img.width = 320; img.height = 320;
+      img.loading = 'lazy'; img.decoding = 'async';
+      thumb.appendChild(img);
+
+      if (g.badge) {
+        var badge = document.createElement('span');
+        badge.className = 'badge badge-new';
+        badge.textContent = g.badge;
+        thumb.appendChild(badge);
+      }
+
+      var fav = document.createElement('button');
+      fav.type = 'button';
+      fav.className = 'fav-btn';
+      var isFav = state.favs.indexOf(g.id) >= 0;
+      fav.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+      fav.setAttribute('aria-label', (isFav ? '즐겨찾기 해제: ' : '즐겨찾기 추가: ') + g.title);
+      fav.textContent = isFav ? '★' : '☆';
+      fav.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        toggleFav(g);
+      });
+      thumb.appendChild(fav);
+    } else {
+      var mark = document.createElement('span');
+      mark.className = 'soon-mark'; mark.textContent = '?';
+      mark.setAttribute('aria-hidden', 'true');
+      thumb.appendChild(mark);
+      var crayon = document.createElement('span');
+      crayon.className = 'soon-crayon'; crayon.textContent = '🖍️';
+      crayon.setAttribute('aria-hidden', 'true');
+      thumb.appendChild(crayon);
+      var sb = document.createElement('span');
+      sb.className = 'badge badge-soon';
+      sb.textContent = g.badge || 'COMING SOON';
+      thumb.appendChild(sb);
+    }
+    art.appendChild(thumb);
+
+    var body = document.createElement('div');
+    body.className = 'card-body';
+
+    var h3 = document.createElement('h3');
+    h3.className = 'card-title';
+    if (live) {
+      var link = document.createElement('a');
+      link.className = 'card-link';
+      link.href = g.url;
+      link.dataset.game = g.id;
+      link.textContent = g.title;
+      h3.appendChild(link);
+    } else {
+      h3.textContent = g.title;
+    }
+    body.appendChild(h3);
+
+    var desc = document.createElement('p');
+    desc.className = 'card-desc';
+    desc.textContent = g.description || g.tagline || '';
+    body.appendChild(desc);
+
+    if (live && g.note) {
+      var note = document.createElement('p');
+      note.className = 'card-note';
+      note.textContent = g.note;
+      body.appendChild(note);
+    }
+
+    var meta = document.createElement('div');
+    meta.className = 'card-meta';
+    (g.meta || []).forEach(function (t) {
+      var c = document.createElement('span');
+      c.className = 'meta-chip'; c.textContent = t;
+      meta.appendChild(c);
+    });
+    body.appendChild(meta);
+    art.appendChild(body);
+
+    if (!live) {
+      art.setAttribute('role', 'button');
+      art.setAttribute('tabindex', '0');
+      art.setAttribute('aria-label', g.title + ' — 준비 중 안내 보기');
+      art.addEventListener('click', function (ev) {
+        if (ev.target && ev.target.closest && ev.target.closest('.fav-btn')) return;
+        openComingModal(g);
+      });
+      art.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openComingModal(g); }
+      });
+    }
+    return art;
+  }
+
+  function toggleFav(g) {
+    var idx = state.favs.indexOf(g.id);
+    var on = idx < 0;
+    if (on) state.favs.push(g.id); else state.favs.splice(idx, 1);
+    saveState();
+    toast(on ? '★ 즐겨찾기에 담았어요: ' + g.title : '☆ 즐겨찾기에서 뺐어요: ' + g.title);
+    renderGrid();
+    if (on) {
+      var btn = document.querySelector('.game-card[data-id="' + cssEscape(g.id) + '"] .fav-btn');
+      if (btn) { btn.classList.add('fav-pop'); }
+    }
+  }
+  function cssEscape(s) {
+    return String(s).replace(/["\\]/g, '\\$&');
+  }
+
+  function updateCounts(shown) {
+    var liveCount = 0, favLive = 0;
+    games.forEach(function (g) {
+      if (g.status !== 'live') return;
+      liveCount++;
+      if (state.favs.indexOf(g.id) >= 0) favLive++;
+    });
+    var soonCount = games.length - liveCount;
+    $('favCount').textContent = favLive ? String(favLive) : '';
+    var label;
+    if (query.trim()) label = shown + '개 찾음';
+    else if (filter === 'fav') label = '즐겨찾기 ' + favLive + '개';
+    else label = '한판 ' + liveCount + '개 · 준비 중 ' + soonCount + '개';
+    $('gameCount').textContent = label;
+  }
+
+  function renderGrid() {
+    var grid = $('gameGrid');
+    var empty = $('emptyState');
+    var list = visibleGames();
+    grid.innerHTML = '';
+    list.forEach(function (g, i) { grid.appendChild(buildCard(g, i)); });
+    updateCounts(list.length);
+
+    empty.innerHTML = '';
+    if (!list.length) {
+      var q = query.trim();
+      var b = document.createElement('b');
+      b.textContent = q ? '🔍' : '☆';
+      empty.appendChild(b);
+      empty.appendChild(document.createTextNode(
+        q ? '‘' + q + '’에 맞는 게임이 없어요. 다른 이름으로 찾아보세요!'
+          : '아직 즐겨찾기한 게임이 없어요. 게임 카드 오른쪽 위 ☆를 눌러 담아 보세요!'
+      ));
+      empty.hidden = false;
+    } else {
+      empty.hidden = true;
+    }
+  }
+
+  // ------------------------------------------------------------ 놀이 기록
+  function markPlayed(game) {
+    if (!game) return;
+    var now = Date.now();
+    state.recent = [{ id: game.id, t: now }].concat(state.recent.filter(function (r) { return r.id !== game.id; })).slice(0, RECENT_MAX);
+    state.lastPlay = { id: game.id, nick: state.nick, t: now };
+    saveState();
+  }
+
+  // ------------------------------------------------------------ 토스트
+  function toast(msg) {
+    var el = $('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2400);
+  }
+
+  // ------------------------------------------------------------ 모달
+  function openModal(opts) {
+    modalOpen = true;
+    lastFocus = document.activeElement;
+    $('modalEmoji').textContent = opts.emoji || '';
+    $('modalTitle').textContent = opts.title || '';
+    var body = $('modalBody');
+    body.innerHTML = '';
+    if (opts.buildBody) opts.buildBody(body);
+    var actions = $('modalActions');
+    actions.innerHTML = '';
+    (opts.actions || []).forEach(function (a) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn' + (a.primary ? ' btn-play' : '');
+      b.textContent = a.label;
+      b.addEventListener('click', function () {
+        if (a.onClick) a.onClick();
+        if (a.close !== false) closeModal();
+      });
+      actions.appendChild(b);
+    });
+    $('modal').hidden = false;
+    document.body.classList.add('modal-on');
+    try { $('modalClose').focus(); } catch (e) {}
+  }
+
+  function closeModal() {
+    if (!modalOpen) return;
+    modalOpen = false;
+    $('modal').hidden = true;
+    document.body.classList.remove('modal-on');
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+  }
+
+  function openComingModal(g) {
+    openModal({
+      emoji: '🎨',
+      title: (g.no ? g.no + '호 게임은 ' : '') + '아직 준비 중이에요!',
+      buildBody: function (body) {
+        var p = document.createElement('p');
+        p.textContent = '준영이가 다음 캐릭터 그림을 그려 주면 여기에 바로 추가돼요!';
+        body.appendChild(p);
+        var q = document.createElement('p');
+        q.textContent = '기대해 주세요 — 곧 만나요 🖍️';
+        body.appendChild(q);
+      },
+      actions: [{ label: '알겠어요!', close: true }]
+    });
+  }
+
+  function isStandalone() {
+    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    return window.navigator.standalone === true;
+  }
+
+  function makePlatform(title, steps) {
+    var box = document.createElement('div');
+    box.className = 'plat';
+    var t = document.createElement('span');
+    t.className = 'plat-title'; t.textContent = title;
+    box.appendChild(t);
+    var ol = document.createElement('ol');
+    ol.className = 'steps';
+    steps.forEach(function (s, i) {
+      var li = document.createElement('li');
+      var num = document.createElement('span');
+      num.className = 'num'; num.textContent = String(i + 1);
+      var tx = document.createElement('span');
+      tx.textContent = s;
+      li.appendChild(num); li.appendChild(tx);
+      ol.appendChild(li);
+    });
+    box.appendChild(ol);
+    return box;
+  }
+
+  function doInstall() {
+    if (!deferredInstall) return;
+    var ev = deferredInstall;
+    deferredInstall = null;
+    try { ev.prompt(); } catch (e) {}
+    if (ev.userChoice && ev.userChoice.then) {
+      ev.userChoice.then(function (res) {
+        if (res && res.outcome === 'accepted') toast('🎉 홈 화면에 추가됐어요!');
+        else toast('괜찮아요 — 나중에 다시 추가하면 돼요!');
+      }).catch(function () {});
+    }
+  }
+
+  function openInstallModal() {
+    if (isStandalone()) {
+      openModal({
+        emoji: '🏠',
+        title: '이미 홈 화면에서 열고 있어요!',
+        buildBody: function (body) {
+          var p = document.createElement('p');
+          p.textContent = '준영이 오락실이 앱처럼 홈 화면에 있어요. 바로 게임을 골라 한판 하면 돼요!';
+          body.appendChild(p);
+        },
+        actions: [{ label: '좋아요!', close: true }]
+      });
+      return;
+    }
+    openModal({
+      emoji: '📲',
+      title: '홈 화면에 추가하고 앱처럼 열기',
+      buildBody: function (body) {
+        if (deferredInstall) {
+          var p0 = document.createElement('p');
+          p0.textContent = '이 기기에서는 아래 버튼 한 번이면 홈 화면에 추가돼요!';
+          body.appendChild(p0);
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-play install-now';
+          btn.textContent = '📲 지금 홈 화면에 추가하기';
+          btn.addEventListener('click', function () { doInstall(); closeModal(); });
+          body.appendChild(btn);
+        }
+        body.appendChild(makePlatform('🤖 안드로이드 · 크롬', [
+          '오른쪽 위 ⋮ 메뉴를 눌러요',
+          '“홈 화면에 추가” 또는 “앱 설치”를 눌러요',
+          '“추가”를 누르면 끝!'
+        ]));
+        body.appendChild(makePlatform('🍎 아이폰 · 사파리', [
+          '아래쪽 공유 버튼(⬆️)을 눌러요',
+          '“홈 화면에 추가”를 눌러요',
+          '오른쪽 위 “추가”를 누르면 끝!'
+        ]));
+        var tip = document.createElement('p');
+        tip.className = 'modal-tip';
+        tip.textContent = '홈 화면에 추가하면 전체 화면으로 열려서 더 편해요.';
+        body.appendChild(tip);
+      },
+      actions: [{ label: '닫기', close: true }]
+    });
+  }
+
+  // ------------------------------------------------------------ 공유
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select(); ta.setSelectionRange(0, text.length);
+      var ok = document.execCommand && document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (e) { return false; }
+  }
+  function copyUrl(url) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () {
+        toast('🔗 링크를 복사했어요! 가족에게 보내 보세요.');
+      }).catch(function () {
+        if (legacyCopy(url)) toast('🔗 링크를 복사했어요! 가족에게 보내 보세요.');
+        else toast('주소창의 주소를 복사해서 보내 주세요!');
+      });
+      return;
+    }
+    if (legacyCopy(url)) toast('🔗 링크를 복사했어요! 가족에게 보내 보세요.');
+    else toast('주소창의 주소를 복사해서 보내 주세요!');
+  }
+  function sharePortal() {
+    var url = location.href.split('#')[0];
+    if (navigator.share) {
+      navigator.share({
+        title: '준영이 오락실 🕹️',
+        text: '준영이 손그림으로 만든 가족 게임 모음! 꼬꼬 대파 히어로 한판 해봐요!',
+        url: url
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        copyUrl(url);
+      });
+      return;
+    }
+    copyUrl(url);
+  }
+
+  // ------------------------------------------------------------ 이벤트 연결
+  function bindStaticUI() {
+    $('btnShare').addEventListener('click', sharePortal);
+    $('btnInstall').addEventListener('click', openInstallModal);
+    $('modalClose').addEventListener('click', closeModal);
+    $('modal').addEventListener('click', function (ev) {
+      if (ev.target === $('modal')) closeModal();
+    });
+
+    var tabs = document.querySelectorAll('.tab');
+    Array.prototype.forEach.call(tabs, function (tab) {
+      tab.addEventListener('click', function () {
+        filter = tab.dataset.filter === 'fav' ? 'fav' : 'all';
+        Array.prototype.forEach.call(tabs, function (t) {
+          var on = t === tab;
+          t.classList.toggle('is-active', on);
+          t.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        renderGrid();
+      });
+    });
+
+    var input = $('searchInput');
+    input.addEventListener('input', function () {
+      query = input.value || '';
+      $('searchClear').hidden = !query;
+      renderGrid();
+    });
+    $('searchClear').addEventListener('click', function () {
+      query = ''; input.value = ''; $('searchClear').hidden = true;
+      renderGrid();
+      try { input.focus(); } catch (e) {}
+    });
+
+    // 게임을 여는 모든 링크(오늘의 게임·최근 플레이·카드) → 최근 플레이/플레이어 기록
+    document.addEventListener('click', function (ev) {
+      var t = ev.target;
+      var a = t && t.closest ? t.closest('a[data-game]') : null;
+      if (!a) return;
+      var g = findLiveGame(a.dataset.game);
+      if (g) markPlayed(g);
+    });
+
+    document.addEventListener('keydown', function (ev) {
+      if (!modalOpen) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); closeModal(); return; }
+      if (ev.key === 'Tab') {
+        var card = $('modalCard');
+        var f = card.querySelectorAll('button, [href], input, [tabindex]:not([tabindex="-1"])');
+        if (!f.length) return;
+        var first = f[0], last = f[f.length - 1];
+        if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+        else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+      }
+    });
+
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredInstall = e;
+    });
+    window.addEventListener('appinstalled', function () {
+      toast('🎉 홈 화면에 추가됐어요!');
+    });
+
+    function onReturn() {
+      if (document.visibilityState === 'hidden') return;
+      var credited = syncScores(true);
+      if (credited.length) { renderBoard(); renderToday(); }
+    }
+    window.addEventListener('pageshow', function (ev) { if (ev.persisted) onReturn(); });
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+  }
+
+  // ------------------------------------------------------------ 시작
+  function init() {
+    bindStaticUI();
+    renderNickChips();
+    loadGames().then(function (list) {
+      games = list;
+      todayGame = games.filter(function (g) { return g.status === 'live' && g.today; })[0]
+        || games.filter(function (g) { return g.status === 'live'; })[0] || null;
+      syncScores(true);
+      renderToday();
+      renderBoard();
+      renderRecent();
+      renderGrid();
+      document.body.classList.add('ready');
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
