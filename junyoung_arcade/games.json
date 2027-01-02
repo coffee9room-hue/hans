@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "updated": "2027-01-02",
+  "portal": "준영이 오락실",
+  "games": [
+    {
+      "id": "chicken_egg_hero",
+      "no": 1,
+      "status": "live",
+      "badge": "NEW",
+      "title": "꼬꼬 대파 히어로",
+      "tagline": "대파를 쏘고 달걀후라이를 먹으면 1000톤 근육 닭으로 변신!",
+      "description": "준영이가 그린 닭 캐릭터가 주인공! 대파 알을 쏘며 괴물을 물리치고, 달걀후라이를 먹으면 1000톤 근육 닭으로 변신해요.",
+      "note": "표지 일러스트 · 게임 속은 준영이 진짜 손그림!",
+      "url": "../chicken_egg_hero/",
+      "thumb": "assets/thumb_chicken.webp",
+      "thumbAlt": "대파와 닭 모양 알 총을 든 꼬꼬 대파 히어로 표지 일러스트",
+      "character": "닭 캐릭터, 대파, 닭 모양 알 총, 벌, 핑크 슬라임",
+      "tags": ["닭", "슈팅", "대파", "근육 닭", "준영이 손그림"],
+      "meta": ["1호 게임", "혼자서 놀기"],
+      "controls": "PC: ←→ 이동 · ↑ 점프 · Space 발사 / 폰: 터치 버튼",
+      "addedAt": "2027-01-02",
+      "today": true,
+      "scoreKey": "chickenEggHero.v1"
+    },
+    {
+      "id": "slot-2",
+      "no": 2,
+      "status": "coming_soon",
+      "badge": "COMING SOON",
+      "title": "2호 게임",
+      "description": "준영이의 다음 캐릭터를 기다리는 중이에요!",
+      "tags": ["준비중"],
+      "meta": ["준비 중", "곧 추가"]
+    },
+    {
+      "id": "slot-3",
+      "no": 3,
+      "status": "coming_soon",
+      "badge": "COMING SOON",
+      "title": "3호 게임",
+      "description": "준영이의 다음 캐릭터를 기다리는 중이에요!",
+      "tags": ["준비중"],
+      "meta": ["준비 중", "곧 추가"]
+    },
+    {
+      "id": "slot-4",
+      "no": 4,
+      "status": "coming_soon",
+      "badge": "COMING SOON",
+      "title": "4호 게임",
+      "description": "준영이의 다음 캐릭터를 기다리는 중이에요!",
+      "tags": ["준비중"],
+      "meta": ["준비 중", "곧 추가"]
+    }
+  ]
+}
