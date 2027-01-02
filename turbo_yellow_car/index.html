@@ -162,7 +162,7 @@ const BOSS_MAX = 260, ACT3_HP = 130;
 const CW_BASE = 206, CW_UP = 252, CW_BOSS = 330, CW_HAMMER = 60;
 const P_MIN_X = 130, P_MAX_X = 700;
 // v2.0 피날레: 최후의 총알 맞대결(연타) 설정
-const CLASH = { HP: 25, PX: 240, BX: 1040, CY: GROUND - 172, TAP: 0.028, DRAIN: 0.165, DRAIN_HI: 0.095, HI: 0.68, START: 0.5, WIN_T: 3.0 };
+const CLASH = { HP: 25, PX: 240, BX: 1040, CY: GROUND - 172, TAP: 0.036, DRAIN: 0.125, DRAIN_HI: 0.055, HI: 0.68, START: 0.5, WIN_T: 3.0 };
 // v2.0 앞범퍼 톱니 근접 공격 + 2초 뒤 보스 급회피
 const SAW = { DUR: 2.0, TICK: 0.25, NEAR: 95, DMG: [3, 4], DODGE_CD: 1.2, DODGE_DUR: 1.15, DODGE_PEAK: 1215 };
 const CLASH_WORDS = ['쾅!', '파직!', '콰앙!', '밀어!', '쾅쾅!', '번쩍!', '지지직!', '갈겨!', '밀어내라!'];
@@ -802,7 +802,7 @@ function updateClash(dt) {
     c._surged = false;
   }
   const lowSave = c.pos < 0.25 ? 0.55 : 1.0; // 위험할 땐 살짝 완화 → 극적 역전 가능
-  const surgeAdd = surging ? 0.09 : 0;
+  const surgeAdd = surging ? 0.05 : 0;
   c.pos -= (CLASH.DRAIN + (c.pos > CLASH.HI ? CLASH.DRAIN_HI : 0) + surgeAdd) * lowSave * dt;
   const cx = clashX(), cy = CLASH.CY;
   if (c.pos <= 0) { c.pos = 0; clashLose(); return; }
