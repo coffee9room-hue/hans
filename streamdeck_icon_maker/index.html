@@ -142,8 +142,8 @@
         <canvas id="editorCanvas" width="512" height="512"></canvas>
       </div>
       <div class="stage-hint">
-        사진을 끌어다 놓거나 <b>Ctrl+V</b>로 바로 붙여넣기!<br>
-        화면 안에서 <b>드래그</b>하면 위치가 움직여요.
+        사진 끌어다 놓기 · <b>Ctrl+V</b> 붙여넣기!<br>
+        <b>드래그</b>=이동 · <b>네 모서리·휠·두 손가락</b>=크기 조절
       </div>
       <div class="quick-bar">
         <label class="btn primary" for="fileInput">📁 이미지 불러오기</label>
@@ -530,7 +530,19 @@
   }
 
   function renderAll() {
-    renderSlotToCanvas(slots[active], editorCanvas);
+    const s = slots[active];
+    const cached = s.imgData ? imgCache.get(s.id) : null;
+    if (s.imgData && (!cached || cached.src !== s.imgData)) {
+      drawSlot(ectx, s, editorCanvas.width, null);
+      ensureImage(s, (img) => {
+        drawSlot(ectx, s, editorCanvas.width, img);
+        updateArtBoxOverlay(s, editorCanvas.width, img);
+      });
+    } else {
+      const drawable = cached ? (s.cutWhite ? (cached.cutCanvas || (cached.cutCanvas = makeCutoutCanvas(cached.rawImg))) : cached.rawImg) : null;
+      drawSlot(ectx, s, editorCanvas.width, drawable);
+      updateArtBoxOverlay(s, editorCanvas.width, drawable);
+    }
     const btns = deckGrid.querySelectorAll(".slot-btn");
     for (let i = 0; i < 8; i++) {
       btns[i].classList.toggle("active", i === active);
@@ -675,20 +687,134 @@
     syncUI(); saveSlots();
   });
 
-  // Drag to pan inside canvas
+  // Drag to pan + 2-finger pinch zoom + mouse wheel zoom + corner resize handles
   let drag = null;
+  const activePtrs = new Map();
+  let pinchStart = null;
+  let lastArtBox = null; // { cx, cy, dw, dh } in editorCanvas coords
+
+  function getCornerHit(clientX, clientY) {
+    if (!lastArtBox || (!slots[active].imgData && !slots[active].emoji)) return false;
+    const rect = editorCanvas.getBoundingClientRect();
+    const x = (clientX - rect.left) * (editorCanvas.width / rect.width);
+    const y = (clientY - rect.top) * (editorCanvas.height / rect.height);
+    const { cx, cy, dw, dh } = lastArtBox;
+    const corners = [
+      [cx - dw / 2, cy - dh / 2],
+      [cx + dw / 2, cy - dh / 2],
+      [cx - dw / 2, cy + dh / 2],
+      [cx + dw / 2, cy + dh / 2],
+    ];
+    return corners.some(([hx, hy]) => Math.hypot(x - hx, y - hy) <= 30);
+  }
+
+  function updateArtBoxOverlay(slot, size, imgDrawable) {
+    const hasLabel = slot.labelPos === "bottom" && slot.label.trim().length > 0;
+    const pad = slot.borderOn ? size * 0.035 : 0;
+    const inner = size - pad * 2;
+    const artCenterY = hasLabel ? size * 0.44 : size * 0.5;
+    let dw = 0, dh = 0;
+    if (imgDrawable) {
+      const iw = imgDrawable.naturalWidth || imgDrawable.width || 1;
+      const ih = imgDrawable.naturalHeight || imgDrawable.height || 1;
+      const baseScale = Math.min(inner / iw, inner / ih) * (hasLabel ? 0.78 : 0.86);
+      dw = iw * baseScale * slot.zoom;
+      dh = ih * baseScale * slot.zoom;
+    } else if (slot.emoji) {
+      dw = dh = size * (hasLabel ? 0.44 : 0.54) * slot.zoom;
+    } else {
+      lastArtBox = null;
+      return;
+    }
+    const cx = size / 2 + slot.offX * size;
+    const cy = artCenterY + slot.offY * size;
+    lastArtBox = { cx, cy, dw, dh };
+
+    // Draw subtle corner handles ONLY on the live editor canvas (never exported!)
+    const ctx = editorCanvas.getContext("2d");
+    const corners = [
+      [cx - dw / 2, cy - dh / 2],
+      [cx + dw / 2, cy - dh / 2],
+      [cx - dw / 2, cy + dh / 2],
+      [cx + dw / 2, cy + dh / 2],
+    ];
+    ctx.save();
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = "rgba(46,242,184,0.45)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx - dw / 2, cy - dh / 2, dw, dh);
+    ctx.setLineDash([]);
+    corners.forEach(([hx, hy]) => {
+      ctx.beginPath();
+      ctx.arc(hx, hy, 11, 0, Math.PI * 2);
+      ctx.fillStyle = "#0b0f14";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#2ef2b8";
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  function applyZoom(newZoom) {
+    const z = Math.max(0.4, Math.min(3.0, newZoom));
+    slots[active].zoom = Math.round(z * 100) / 100;
+    document.getElementById("rngZoom").value = slots[active].zoom;
+    document.getElementById("zoomVal").textContent = Math.round(slots[active].zoom * 100) + "%";
+    renderAll();
+  }
+
+  // Wheel zoom (PC mouse wheel / trackpad pinch)
+  dropZone.addEventListener("wheel", e => {
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.08 : -0.08;
+    applyZoom((slots[active].zoom ?? 1.0) + delta);
+    saveSlots();
+  }, { passive: false });
+
   dropZone.addEventListener("pointerdown", e => {
     dropZone.setPointerCapture(e.pointerId);
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePtrs.size === 2) {
+      const [p1, p2] = [...activePtrs.values()];
+      pinchStart = { dist: Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1, zoom: slots[active].zoom ?? 1.0 };
+      drag = null;
+      return;
+    }
     const rect = dropZone.getBoundingClientRect();
-    drag = { x: e.clientX, y: e.clientY, w: rect.width, ox: slots[active].offX, oy: slots[active].offY };
+    const hitCorner = getCornerHit(e.clientX, e.clientY);
+    if (hitCorner && lastArtBox) {
+      const cxClient = rect.left + (lastArtBox.cx / editorCanvas.width) * rect.width;
+      const cyClient = rect.top + (lastArtBox.cy / editorCanvas.height) * rect.height;
+      const dist0 = Math.hypot(e.clientX - cxClient, e.clientY - cyClient) || 1;
+      drag = { mode: "resize", cx: cxClient, cy: cyClient, dist0, zoom0: slots[active].zoom ?? 1.0 };
+    } else {
+      drag = { mode: "pan", x: e.clientX, y: e.clientY, w: rect.width, ox: slots[active].offX, oy: slots[active].offY };
+    }
   });
   dropZone.addEventListener("pointermove", e => {
+    if (activePtrs.has(e.pointerId)) activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePtrs.size === 2 && pinchStart) {
+      const [p1, p2] = [...activePtrs.values()];
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+      applyZoom(pinchStart.zoom * (dist / pinchStart.dist));
+      return;
+    }
     if (!drag) return;
-    slots[active].offX = drag.ox + (e.clientX - drag.x) / drag.w;
-    slots[active].offY = drag.oy + (e.clientY - drag.y) / drag.w;
-    renderAll();
+    if (drag.mode === "resize") {
+      const dist = Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) || 1;
+      applyZoom(drag.zoom0 * (dist / drag.dist0));
+    } else {
+      slots[active].offX = drag.ox + (e.clientX - drag.x) / drag.w;
+      slots[active].offY = drag.oy + (e.clientY - drag.y) / drag.w;
+      renderAll();
+    }
   });
-  const endDrag = () => { if (drag) { drag = null; saveSlots(); } };
+  const endDrag = e => {
+    activePtrs.delete(e.pointerId);
+    if (activePtrs.size < 2) pinchStart = null;
+    if (drag) { drag = null; saveSlots(); }
+  };
   dropZone.addEventListener("pointerup", endDrag);
   dropZone.addEventListener("pointercancel", endDrag);
 
