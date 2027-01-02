@@ -69,15 +69,15 @@
   const imgs = { paper:{}, cartoon:{} };
   for (const sk of ["paper","cartoon"]) {
     for (const n of NAMES) {
-      const im = new Image(); im.src = `assets/${sk}/${n}.png`; imgs[sk][n] = im;
+      const im = new Image(); im.src = `assets/${sk}/${n}.png?v=31`; imgs[sk][n] = im;
     }
     for (const n of EXTRA) {
-      const im = new Image(); im.src = `assets/extra/${n}_${sk}.png`; imgs[sk][n] = im;
+      const im = new Image(); im.src = `assets/extra/${n}_${sk}.png?v=31`; imgs[sk][n] = im;
     }
   }
   const bossUltShared = {
-    rabbit_mecha: Object.assign(new Image(), { src: "assets/extra/rabbit_mecha_ult.png" }),
-    muscle_chicken: Object.assign(new Image(), { src: "assets/extra/muscle_chicken_ult.png" })
+    rabbit_mecha: Object.assign(new Image(), { src: "assets/extra/rabbit_mecha_ult.png?v=31" }),
+    muscle_chicken: Object.assign(new Image(), { src: "assets/extra/muscle_chicken_ult.png?v=31" })
   };
   const spr = n => imgs[skin][n];
   const sprBossUlt = key => key === "boss" ? imgs[skin]["boss_ult"] : (bossUltShared[key] || imgs[skin][key]);
