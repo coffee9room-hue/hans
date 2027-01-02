@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
 <title>준영이 올스타즈 배틀</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root{
     --bg:#0d1321; --panel:#162033; --line:#2d3e5e; --mint:#2ef2b8; --gold:#ffd166;
@@ -46,6 +47,16 @@
   .tag.p1{background:var(--mint)} .tag.cpu{background:var(--red);color:#fff;left:auto;right:5px}
 
   .sel-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .online-box{
+    margin-top:10px;padding:10px 14px;border-radius:14px;background:rgba(16,24,42,.85);
+    border:1px solid #35507a;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;
+    max-width:560px;width:100%;
+  }
+  .online-box input{
+    width:92px;padding:8px 10px;border-radius:10px;border:1px solid #48689c;background:#0d1321;
+    color:#ffd166;font-size:18px;font-weight:900;text-align:center;letter-spacing:3px;
+  }
+  .online-status{width:100%;text-align:center;font-size:12px;color:#2ef2b8;font-weight:700;min-height:16px}
   .btn-start{
     padding:12px 32px;border:none;border-radius:14px;background:linear-gradient(135deg,#2ef2b8,#00c4ff);
     color:#061a14;font-size:17px;font-weight:900;cursor:pointer;box-shadow:0 8px 24px rgba(46,242,184,.35);
@@ -103,7 +114,13 @@
   <div class="roster" id="roster"></div>
   <div class="sel-actions">
     <button class="btn-sub" id="btnPickMode">🎲 랜덤 상대</button>
-    <button class="btn-start" id="btnStart">⚔️ 배틀 시작!</button>
+    <button class="btn-start" id="btnStart">⚔️ 혼자하기 (vs CPU)</button>
+  </div>
+  <div class="online-box">
+    <button class="btn-sub" id="btnHost" style="border-color:#2ef2b8;color:#2ef2b8">📡 방 만들기 (P1)</button>
+    <input id="inpRoom" type="tel" maxlength="4" placeholder="1234" />
+    <button class="btn-sub" id="btnJoin" style="border-color:#ffd166;color:#ffd166">🤝 방 참가 (P2)</button>
+    <div class="online-status" id="onlineStatus">각자 폰에서 같은 링크 열고 4자리 방 번호로 대결해요!</div>
   </div>
   <div class="hint-line">PC: A/D(←/→) 이동 · W(Space) 점프 · J/Z 공격 · <b>K/X/Shift 꾹 누르기 = 기 모으기(스케치 변신!)</b></div>
 </div>
@@ -163,6 +180,90 @@
   let muted = false;
   let audioCtx = null;
 
+  // Online P2P (PeerJS WebRTC) state
+  let netRole = "solo"; // "solo" | "host" | "guest"
+  let peer = null, conn = null, roomCode = "", remoteInput = { left:false, right:false, jump:false, atk:false, atkTap:false, chg:false };
+  let syncTimer = 0;
+  const onlineStatus = document.getElementById("onlineStatus");
+  const setStatus = (msg, col="#2ef2b8") => { onlineStatus.textContent = msg; onlineStatus.style.color = col; };
+  function closeNet() {
+    netRole = "solo";
+    if (conn) { try { conn.close(); } catch {} conn = null; }
+    if (peer) { try { peer.destroy(); } catch {} peer = null; }
+    remoteInput = { left:false, right:false, jump:false, atk:false, atkTap:false, chg:false };
+  }
+  function wireConn(c, role) {
+    conn = c; netRole = role;
+    c.on("open", () => {
+      if (role === "guest") {
+        c.send({ type: "hello", charIdx: p1Idx });
+        setStatus(`방 ${roomCode} 연결 완료! 상대 시작 대기 중…`, "#2ef2b8");
+      } else {
+        setStatus(`방 ${roomCode} 상대 입장! 곧 시작해요!`, "#ffd166");
+      }
+    });
+    c.on("data", msg => {
+      if (!msg || typeof msg !== "object") return;
+      if (role === "host") {
+        if (msg.type === "hello") {
+          cpuIdx = Math.max(0, Math.min(ROSTER.length - 1, msg.charIdx | 0));
+          renderRoster();
+          c.send({ type: "start", p1Idx, p2Idx: cpuIdx });
+          startBattle(true);
+        } else if (msg.type === "input") {
+          remoteInput = {
+            left: !!msg.left, right: !!msg.right, jump: !!msg.jump,
+            atk: !!msg.atk, atkTap: remoteInput.atkTap || !!msg.atkTap, chg: !!msg.chg
+          };
+        } else if (msg.type === "rematch") {
+          c.send({ type: "start", p1Idx, p2Idx: cpuIdx });
+          startBattle(true);
+        }
+      } else if (role === "guest") {
+        if (msg.type === "start") {
+          p1Idx = msg.p1Idx; cpuIdx = msg.p2Idx;
+          startBattle(true);
+        } else if (msg.type === "state" && running) {
+          applyNetState(msg);
+        }
+      }
+    });
+    c.on("close", () => {
+      if (netRole !== "solo") {
+        setStatus("상대 연결이 끊겼어요. 다시 방을 만들어 주세요.", "#ff5a6e");
+        closeNet();
+      }
+    });
+  }
+  document.getElementById("btnHost").addEventListener("click", () => {
+    if (typeof Peer === "undefined") { setStatus("네트워크 라이브러리 로딩 실패 — 새로고침해 주세요.", "#ff5a6e"); return; }
+    closeNet();
+    roomCode = String(1000 + Math.floor(Math.random() * 9000));
+    document.getElementById("inpRoom").value = roomCode;
+    setStatus(`방 만드는 중…`, "#ffd166");
+    peer = new Peer(`lucid-allstars-${roomCode}`);
+    peer.on("open", () => {
+      netRole = "host";
+      setStatus(`📡 방 번호 [ ${roomCode} ] — 친구에게 알려주고 기다리세요!`, "#2ef2b8");
+    });
+    peer.on("connection", c => wireConn(c, "host"));
+    peer.on("error", err => setStatus(`연결 오류: ${err.type || err}`, "#ff5a6e"));
+  });
+  document.getElementById("btnJoin").addEventListener("click", () => {
+    const code = document.getElementById("inpRoom").value.replace(/\D/g, "").slice(0, 4);
+    if (code.length !== 4) { setStatus("4자리 숫자 방 번호를 입력해 주세요!", "#ffd166"); return; }
+    if (typeof Peer === "undefined") { setStatus("네트워크 라이브러리 로딩 실패 — 새로고침해 주세요.", "#ff5a6e"); return; }
+    closeNet();
+    roomCode = code;
+    setStatus(`방 ${code} 찾는 중…`, "#ffd166");
+    peer = new Peer();
+    peer.on("open", () => {
+      const c = peer.connect(`lucid-allstars-${code}`, { reliable: false });
+      wireConn(c, "guest");
+    });
+    peer.on("error", err => setStatus(`방 입장 실패(${err.type || err}) — 방 번호를 확인해 주세요.`, "#ff5a6e"));
+  });
+
   function ensureAudio() {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === "suspended") audioCtx.resume().catch(()=>{});
@@ -218,10 +319,14 @@
     muted = !muted;
     document.getElementById("btnMute").textContent = muted ? "🔇" : "🔊";
   });
-  document.getElementById("btnStart").addEventListener("click", startBattle);
-  document.getElementById("btnRematch").addEventListener("click", startBattle);
-  document.getElementById("btnBack").addEventListener("click", backToSelect);
-  document.getElementById("btnToSelect").addEventListener("click", backToSelect);
+  document.getElementById("btnStart").addEventListener("click", () => { closeNet(); startBattle(false); });
+  document.getElementById("btnRematch").addEventListener("click", () => {
+    if (netRole === "host" && conn?.open) { conn.send({ type: "start", p1Idx, p2Idx: cpuIdx }); startBattle(true); }
+    else if (netRole === "guest" && conn?.open) { conn.send({ type: "rematch" }); }
+    else startBattle(false);
+  });
+  document.getElementById("btnBack").addEventListener("click", () => { closeNet(); backToSelect(); });
+  document.getElementById("btnToSelect").addEventListener("click", () => { closeNet(); backToSelect(); });
 
   function backToSelect() {
     running = false;
@@ -260,22 +365,44 @@
     };
   }
 
-  function startBattle() {
+  function startBattle(isOnline=false) {
     ensureAudio();
     document.getElementById("selectScreen").style.display = "none";
     document.getElementById("resultOverlay").style.display = "none";
     document.getElementById("gameWrap").style.display = "flex";
     fighters = [
       makeFighter(ROSTER[p1Idx], 300, 1, false),
-      makeFighter(ROSTER[cpuIdx], 980, -1, true),
+      makeFighter(ROSTER[cpuIdx], 980, -1, !isOnline),
     ];
     projectiles = []; particles = []; floatTexts = []; rings = [];
     shake = 0; hitstop = 0; maxFlash = 0; bgDim = 0; ultBanner = null;
-    keys = { left:false, right:false, jump:false, atk:false, chg:false };
+    keys = { left:false, right:false, jump:false, atk:false, chg:false, atkTap:false };
+    remoteInput = { left:false, right:false, jump:false, atk:false, atkTap:false, chg:false };
     running = true; lastT = performance.now();
     tone(440, 0.12, "triangle", 0.08, 300);
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(loop);
+  }
+
+  function applyNetState(msg) {
+    msg.f.forEach((s, i) => {
+      const f = fighters[i];
+      if (!f) return;
+      f.x = s.x; f.y = s.y; f.facing = s.fc; f.hp = s.hp; f.charge = s.ch;
+      f.charging = !!s.cg; f.atkTimer = s.at; f.beamTimer = s.bt;
+      f.dashTimer = s.dt; f.shieldTimer = s.st; f.hurtTimer = s.ht;
+    });
+    projectiles = (msg.p || []).map(p => ({ owner: fighters[p.o], x: p.x, y: p.y, vx: 0, vy: 0, r: p.r, dmg: 0, color: p.c, life: 1, label: p.l }));
+    bgDim = msg.dim || 0;
+    ultBanner = msg.ub || null;
+    if (msg.over) {
+      running = false;
+      const win = msg.winner === 1; // guest is fighter[1]
+      document.getElementById("resultTitle").textContent = win ? "🏆 승리!! KO!" : "💥 아쉬워요! KO";
+      document.getElementById("resultTitle").style.color = win ? "#2ef2b8" : "#ff5a6e";
+      document.getElementById("resultSub").textContent = `${fighters[0].def.name} vs ${fighters[1].def.name}`;
+      document.getElementById("resultOverlay").style.display = "flex";
+    }
   }
 
   // Inputs
@@ -430,7 +557,11 @@
     if (f.shieldTimer > 0) f.shieldTimer -= dt;
 
     let wantLeft = false, wantRight = false, wantJump = false, wantAtk = false, wantChg = false;
-    if (!f.isCpu) {
+    if (netRole === "host" && f === fighters[1]) {
+      wantLeft = remoteInput.left; wantRight = remoteInput.right; wantJump = remoteInput.jump;
+      wantAtk = remoteInput.atk || remoteInput.atkTap; wantChg = remoteInput.chg;
+      remoteInput.atkTap = false;
+    } else if (!f.isCpu) {
       wantLeft = keys.left; wantRight = keys.right; wantJump = keys.jump;
       wantAtk = keys.atk || keys.atkTap; wantChg = keys.chg;
       keys.atkTap = false;
@@ -525,6 +656,14 @@
   }
 
   function step(dt) {
+    if (netRole === "guest") {
+      // Guest only streams local input to Host; Host is authoritative!
+      if (conn?.open) {
+        conn.send({ type: "input", left: keys.left, right: keys.right, jump: keys.jump, atk: keys.atk, atkTap: keys.atkTap, chg: keys.chg });
+        keys.atkTap = false;
+      }
+      return;
+    }
     if (hitstop > 0) { hitstop -= dt; return; }
     if (shake > 0) shake = Math.max(0, shake - dt * 32);
     if (maxFlash > 0) maxFlash = Math.max(0, maxFlash - dt);
@@ -575,6 +714,21 @@
       const t = floatTexts[i];
       t.life -= dt; t.y -= 55 * dt;
       if (t.life <= 0) floatTexts.splice(i, 1);
+    }
+
+    // Host broadcasts snapshot to Guest (~25Hz)
+    if (netRole === "host" && conn?.open) {
+      syncTimer += dt;
+      if (syncTimer >= 0.04) {
+        syncTimer = 0;
+        const over = fighters[0].hp <= 0 || fighters[1].hp <= 0;
+        conn.send({
+          type: "state",
+          f: fighters.map(f => ({ x: Math.round(f.x), y: Math.round(f.y), fc: f.facing, hp: f.hp, ch: Math.round(f.charge), cg: f.charging ? 1 : 0, at: f.atkTimer, bt: f.beamTimer, dt: f.dashTimer, st: f.shieldTimer, ht: f.hurtTimer })),
+          p: projectiles.map(p => ({ o: p.owner === fighters[0] ? 0 : 1, x: Math.round(p.x), y: Math.round(p.y), r: p.r, c: p.color, l: p.label })),
+          dim: bgDim, ub: ultBanner, over, winner: fighters[1].hp <= 0 ? 0 : 1
+        });
+      }
     }
 
     // KO check
