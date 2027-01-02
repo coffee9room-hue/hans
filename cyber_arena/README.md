@@ -1,11 +1,11 @@
-# 🎮 사이버 아레나 (Cyber Arena) v1.0
+# 🎮 사이버 아레나 (Cyber Arena) v2.0
 
 준영이 오락실 **8호 게임** — Three.js r170 기반 3D 배틀로얄 웹앱 (ES 모듈 15개, 빌드 도구 없음, 정적 GitHub Pages).
 
 - **라이브:** https://coffee9room-hue.github.io/hans/cyber_arena/
 - **오락실 포털(8호 · 오늘의 게임):** https://coffee9room-hue.github.io/hans/junyoung_arcade/
 - **설계 근거:** Claude × Gemini 교차 설계 검토 문서(2027-01-02) + 최종 승인안
-- **캐릭터:** 교차 검토용 카툰 시안 2장(① 헬멧 전 안경 소년, ② 헬멧·투명 시안 바이저 소년)을 GrabCut으로 누끼 따서 `assets/intro_boy.webp`·`assets/intro_hero.webp`로 최적화 (실사진 아님·AI 생성 카툰 일러스트)
+- **캐릭터(v2.0):** 네모 블록 모델을 **고해상도 카툰 빌보드(2.5D×3D)**로 전면 교체 — `assets/sprites/` 7종(`hero_back_idle/walk/aim`, `bot_front_idle/fire`, `bot_back_idle`, `fps_ar`). `images --edit`로 `preview_opt1_smooth_cel3d.png`·`concept_02_junyoung_helmet_glasses.png` 화풍을 참조해 생성 → 순백 배경 flood-fill 누끼(내부 구멍 자동 판별·가장자리 디프린지) → 포즈별 발바닥 정렬 정규화(주인공 896×720·2.12m, 봇 480×640·2.0m) → `.webp`(총 390KB). 컷씬은 v1.0 카툰 시안 누끼 `assets/intro_boy.webp`·`assets/intro_hero.webp` 유지 (실사진 아님·AI 생성 카툰 일러스트)
 - **BGM:** Suno `Neon Zone Drop` (v6.1 Instrumental, 2:10) — https://suno.com/song/cd5e3082-3649-457d-b5b9-9b09dbd93836
 
 ## 실행
@@ -56,6 +56,10 @@ cyber_arena/
     bgm.mp3           # Suno 'Neon Zone Drop' 2:10 · 160kbps (2,600,363 B)
     intro_boy.webp    # 컷씬: 헬멧 전 안경 소년 (누끼 카툰)
     intro_hero.webp   # 컷씬: 헬멧·투명 시안 바이저 소년 (누끼 카툰)
+    sprites/          # v2.0 고해상도 카툰 빌보드 7종(webp)
+      hero_back_idle.webp · hero_back_walk.webp · hero_back_aim.webp   # 896×720 · 2.12m
+      bot_front_idle.webp · bot_front_fire.webp · bot_back_idle.webp   # 480×640 · 2.0m
+      fps_ar.webp                                                        # FPS 총기 뷰모델 1057×598
   js/
     main.js           # 부트스트랩 · 상태 전환(title→cutscene→play→result) · window.__ca 디버그 API
     loop.js           # 고정 60Hz 스텝 + rAF 렌더
@@ -63,30 +67,32 @@ cyber_arena/
     world.js          # 200×200m 맵 · 캔버스 절차 텍스처 · InstancedMesh · AABB 충돌/광선/LOS
     nav.js            # 200×200 1m 격자(40k) A* + 공용 flow field
     zone.js           # 5페이즈 자기장 · 육각 시안 벽 · 안전지대 원
-    player.js         # 플레이어 상태·이동·충돌·체력·회복·재장전·로우폴리 모델(헬멧 Lv)
+    player.js         # 플레이어 상태·이동·충돌·체력·회복·재장전·v2.0 카툰 빌보드(상태별 idle/walk/aim·바운스·반동·피격 틴트)
     camera.js         # TPS(1.4/0.6/3.2m·FOV50) ↔ FPS(눈 1.35m·FOV40·스코프14)
     input.js          # Pointer Events 멀티터치(조이스틱/룩/사격+드래그) · 키보드 · 마우스
-    weapons.js        # 무기 모델(4종) · 발사·산탄·탄 보정·트레이서·파티클·수류탄·FPS 뷰모델
+    weapons.js        # 발사·산탄·탄 보정·트레이서·파티클·수류탄 · v2.0 FPS 카툰 총기 DOM 오버레이(#fpsView 반동/흔들림/재장전 틸트)
     items.js          # 아이템 풀(InstancedMesh) · 자동 루팅 · 교체 · 보급 상자/연기
-    bots.js           # 로봇 12명 FSM · InstancedMesh · 연출 감독 · 조준 보조
+    bots.js           # 로봇 12명 FSM · v2.0 카툰 Sprite 12개(텍스처 3종 공유·정면/뒷모습 자동 전환·사격 포즈) + 그림자 InstancedMesh · 연출 감독 · 조준 보조
     ui.js             # HUD · 원형 미니맵 · 킬 피드 · 토스트 · 컷씬 · 결과
     audio.js          # Web Audio 절차 합성 효과음 + BGM
     data.js           # ★ 모든 밸런스 수치 단일 소스
   README.md
 ```
 
-## 검증 (2027-01-02 · Playwright headless Chromium + SwiftShader)
+## 검증 (2027-01-03 · v2.0 · Playwright headless Chromium + SwiftShader)
 
-- **기능 85/85 PASS** (데스크톱 1280×800): 컷씬 7초 타임라인·1초 후 스킵, BGM 재생, 이동/컨테이너 AABB 충돌/점프/앉기/화살표 시점, 자동사격(8/s)·재장전, 봇 피격·처치·킬 피드, 피격 시 헬멧 경감→실드 소모, 자동 루팅(붕대·헬멧 Lv.2>Lv.1·탄약·빈 슬롯 무기), 교체(E)·3초 재획득 금지·1/2 전환, 회복 3종(붕대 75 제한·구급상자·드링크 부스트), 수류탄 폭발 피해, 자기장 5페이즈 반경/종료 시각·밖 피해 12/s(실드 무시)·경고, 보급 0:45 투하·20초 강하·착륙 보상·빨간 연기 파티클, 스나이퍼 자동 획득, V 시점 토글(FOV 50↔40↔14·바이저/스코프 오버레이), M 음소거 저장, 봇 12명 60초 이동·생존자 감소, VICTORY/OUT 결과·localStorage 기록·한 판 더·5회 반복 재시작, 콘솔/pageerror/4xx **0**.
-- **모바일 23/23 PASS** (844×390 · 터치 · DPR2): 터치 UI 자동 감지, 버튼 6종 화면 안·하단 바와 겹침 0·가로 넘침 0, CDP 멀티터치로 동적 조이스틱 이동/해제, 오른쪽 드래그 시점, 발사 버튼 꾹=연사 + 누른 채 드래그 시점 회전 + 손 떼면 중지, 점프·조준(FPS↔TPS)·재장전·회복·수류탄·앉기·슬롯 버튼, 콘솔 오류 0.
-- **오락실 연동 12/12 PASS**: 8번째 카드 `.is-live`(한판 8개), 오늘의 게임 = 사이버 아레나, 썸네일 960×540 로드, 카드 클릭 → `/cyber_arena/` 부팅, 게임 기록(최다 킬 7) → 포털 복귀 시 최고점 보드 반영, 서비스 워커 `junyoung-arcade-v7` + 8호 썸네일 precache, 모바일 포털 넘침 0·오류 0.
-- **렌더 예산(헤드리스 측정):** draw calls 83~92 (상한 130) · 삼각형 약 9,000~9,500 · 적응형 해상도 0.6~0.7에서 26~30fps(SwiftShader CPU 렌더 기준, 실기기 GPU와 무관) · 첫 다운로드 약 2.9MB(BGM 2.6MB 포함).
-- **교차 코드 리뷰:** Gemini 3.6 Flash 리뷰(`reviews/2027-01-02_gemini-3.6-flash-code-review.md`) → `lostpointercapture` 입력 잠금, 재시작 시 보급 상자 메쉬 누수, 수직 사격 산탄 기저 3건 수정. "마지막 1명 봇은 자기장 피해 면제"는 설계상 의도(최후의 1인은 직접 처치해야 승리)로 유지.
-- **스크린샷:** `downloads/cyber_arena/screenshots/` (인트로 컷씬·TPS·FPS 바이저·보급 연기·모바일 844×390·스코프·승리·패배 포함 12장).
+- **기능 85/85 PASS** (데스크톱 1280×800): v1.0의 모든 항목 그대로 통과(컷씬·이동·충돌·자동사격·재장전·봇 피격/처치·자동 루팅·교체·회복·수류탄·자기장 5페이즈·보급·스나이퍼·V 시점 토글·음소거·봇 60초 이동·승/패 결과·기록·5회 재시작) + 콘솔/pageerror/4xx **0**.
+- **모바일 23/23 PASS** (844×390 · 터치 · DPR2): 터치 UI·조이스틱·발사/드래그·버튼 6종·하단 바 겹침 0·가로 넘침 0, 오류 0.
+- **오락실 연동 13/13 PASS**: 8호 카드·오늘의 게임·썸네일 960×540(v2.0으로 숫자 갱신) 로드, 카드 클릭 → `/cyber_arena/?v=20`, 기록 보드 반영, 서비스 워커 `junyoung-arcade-v8` + 썸네일 precache, 모바일 포털 오류 0.
+- **v2.0 스프라이트 17/17 PASS** (`v20_sprite_results.json`): 스프라이트 7종 HTTP 200·텍스처 3+3종 로드, 봇 12명이 텍스처 3종 객체를 공유(메모리 절약), 정지→`hero_back_idle` / 이동→`hero_back_walk`+바운스 / 사격→`hero_back_aim`+반동+총구 화염, 피격 시안 틴트·재시작 시 흰색 원복, 봇 카메라 향함→`bot_front_idle`·사격→`bot_front_fire`·등짐→`bot_back_idle`·피격 틴트, FPS 진입 시 `#fpsView` 표시·반동 transform·총구 화염 `.on`, 스나이퍼 스코프/TPS/결과 화면에서 숨김, 콘솔 0.
+- **렌더 예산(헤드리스 측정):** draw calls 37(타이틀)~43(전투) — v1.0 94(타이틀)·83(모바일 전투)에서 크게 감소 · 삼각형 약 7,100 (예산 130/180k) · 적응형 해상도 0.6~0.7(SwiftShader CPU 렌더 기준, 실기기 GPU와 무관) · 스프라이트 추가 용량 390KB.
+- **교차 코드 리뷰:** Gemini 3.6 Flash(`reviews/2027-01-03_v20_gemini-3.6-flash-code-review.md`) → `Player.reset()`에서 피격 틴트 색·회전이 원복되지 않던 문제 수정, 텍스처 비동기 로드 중 포즈 전환 시 순간 사라짐 방지(로드된 포즈로 대체). 보조로 Gemini 3.5 Flash 점검도 실행. "재시작 시 DOM 총기 상태 불일치"는 `UI.setState()`가 `#fpsView`를 직접 숨기고 `weapons.update()`가 매 프레임 상태를 재계산하므로 실제 재현되지 않음을 확인.
+- **스크린샷(직접 검수):** `downloads/cyber_arena/screenshots/v20_*.png` — `v20_tps_gameplay`·`v20_tps_shoot`·`v20_fps_visor`·`v20_supply_loot`·`v20_mobile_844x390` + `v20_title`·`v20_tps_walk`·`v20_bot_back_front`·`v20_fps_reload`·`v20_mobile_fps` (v1.0 스크린샷 12장도 보존).
 
 ## 알려진 한계 (실기기 미검증)
 
 - 실기기 Android Chrome**에서 8분 연속 프레임·발열·배터리·실제 터치 감도는 검증하지 못했습니다**(헤드리스 SwiftShader CPU 렌더 기준 측정만). `CFG.TPS/FPS`·`data.js` 수치로 조정 가능.
 - BGM·효과음의 실제 음량과 배합(음량 밸런스)은 귀로 확인하지 못했습니다. 음소거·일시정지·탭 숨김 연동만 검증.
 - Suno 공식 MP3 대신 같은 곡의 무손실 WAV 원본을 160kbps MP3로 변환해 넣었습니다(용량 예산). 곡 링크·크레딧은 `downloads/cyber_arena/BGM_NOTES.md` 참고.
-- 인트로·3D 캐릭터는 카툰 시안 기반 로우폴리라 "영상 속 준영"과 100% 닮지는 않습니다(설계 문서의 기대치 설정대로). 실제 사진·영상·전체 실명은 저장소에 넣지 않았습니다.
+- 캐릭터는 카툰 시안 기반 2.5D 빌보드 스프라이트라 정면·뒤·사격 등 3포즈(봇은 정면 idle/fire·뒷모습)만 있으며, 카메라 각도에 맞춰 빌보드가 항상 화면을 향합니다. 실제 사진·영상·전체 실명은 저장소에 넣지 않았습니다.
+- 실기기 Android Chrome에서의 60fps·발열·터치감, FPS 총기 오버레이의 실기기 크기·위치 체감은 검증하지 못했습니다(헤드리스 1280×800·844×390 렌더 기준).

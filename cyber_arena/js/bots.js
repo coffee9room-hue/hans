@@ -1,11 +1,14 @@
 // ─────────────────────────────────────────────────────────────
-// 사이버 아레나 · bots.js — 로봇 생존자 12명 (InstancedMesh, FSM)
+// 사이버 아레나 · bots.js — 로봇 생존자 12명 (v2.0 카툰 빌보드 Sprite, FSM)
 // 상태 우선순위: 자기장 탈출 > 교전 > 수색 이동 · 화면 밖 봇 추상 결투(연출 감독)
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { CFG, WEAPONS, ARMOR, BOT_NAMES, BOT_COLORS, PLAYER_NAME } from './data.js';
 
 const DEG = Math.PI / 180;
+// 봇 카툰 빌보드 — 캔버스 480×640, 월드 높이 2.0m (발바닥 = 스프라이트 하단)
+const BOT_SPRITE = { w: 480, h: 640, worldH: 2.0 };
+const BOT_WHITE = new THREE.Color(0xffffff);
 
 function wrapAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
@@ -24,29 +27,42 @@ export class Bots {
 
   _buildInstances() {
     const g = this.g;
-    const N = CFG.BOT_COUNT;
-    const mk = (geo, mat) => {
-      const m = new THREE.InstancedMesh(geo, mat, N);
-      m.frustumCulled = false;
-      g.scene.add(m);
-      return m;
-    };
-    const legs = new THREE.BoxGeometry(0.52, 0.74, 0.34); legs.translate(0, 0.37, 0);
-    const body = new THREE.BoxGeometry(0.8, 0.8, 0.48); body.translate(0, 1.1, 0);
-    const head = new THREE.BoxGeometry(0.46, 0.42, 0.44); head.translate(0, 1.72, 0);
-    const visor = new THREE.BoxGeometry(0.38, 0.11, 0.06); visor.translate(0, 1.74, -0.21);
-    const gun = new THREE.BoxGeometry(0.13, 0.15, 0.82); gun.translate(0.3, 1.26, -0.36);
-    const antenna = new THREE.BoxGeometry(0.04, 0.3, 0.04); antenna.translate(0.18, 2.02, 0.05);
+    const loader = new THREE.TextureLoader();
+    this._tex = { fi: null, ff: null, bi: null };
+    const files = { fi: 'bot_front_idle', ff: 'bot_front_fire', bi: 'bot_back_idle' };
+    for (const k of Object.keys(files)) {
+      loader.load('./assets/sprites/' + files[k] + '.webp', (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+        this._tex[k] = tex;
+        for (const rec of this.sprites) {
+          if (rec && rec.mats[k].map !== tex) { rec.mats[k].map = tex; rec.mats[k].needsUpdate = true; }
+        }
+      });
+    }
+    // 바닥 블롭 그림자 — InstancedMesh 1개(드로우콜 1)
     const shadow = new THREE.PlaneGeometry(1.25, 1.25); shadow.rotateX(-Math.PI / 2); shadow.translate(0, 0.025, 0);
-    this.mLegs = mk(legs, new THREE.MeshLambertMaterial({ color: 0xffffff }));
-    this.mBody = mk(body, new THREE.MeshLambertMaterial({ color: 0xffffff }));
-    this.mHead = mk(head, new THREE.MeshLambertMaterial({ color: 0xffffff }));
-    this.mVisor = mk(visor, new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    this.mGun = mk(gun, new THREE.MeshLambertMaterial({ color: 0x39445c }));
-    this.mAnt = mk(antenna, new THREE.MeshLambertMaterial({ color: 0x222b40 }));
-    this.mShadow = mk(shadow, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }));
+    this.mShadow = new THREE.InstancedMesh(shadow, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }), CFG.BOT_COUNT);
+    this.mShadow.frustumCulled = false;
+    g.scene.add(this.mShadow);
     this.dummy = new THREE.Object3D();
-    this.tmpC = new THREE.Color();
+
+    // 봇 12명 — Sprite 12개(텍스처 3종 공유, 드로우콜 12) · 피격/발사 포즈 전환용 머티리얼 3종은 봇별 1세트
+    this.sprites = [];
+    for (let i = 0; i < CFG.BOT_COUNT; i++) {
+      const mkMat = (k) => {
+        const m = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.04, depthWrite: true });
+        m.color.copy(BOT_WHITE);
+        if (this._tex[k]) { m.map = this._tex[k]; m.needsUpdate = true; }
+        return m;
+      };
+      const mats = { fi: mkMat('fi'), ff: mkMat('ff'), bi: mkMat('bi') };
+      const sp = new THREE.Sprite(mats.fi);
+      sp.visible = false;
+      sp.scale.set(BOT_SPRITE.worldH * BOT_SPRITE.w / BOT_SPRITE.h, BOT_SPRITE.worldH, 1);
+      g.scene.add(sp);
+      this.sprites.push({ sprite: sp, mats });
+    }
   }
 
   reset() {
@@ -82,12 +98,23 @@ export class Bots {
         speed: 3.2 + rng() * 0.9, strafeDir: rng() < 0.5 ? -1 : 1, strafeT: 0,
         stuckCheckT: 1.0, lastX: sx, lastZ: sz, stuckCount: 0, failCount: 0,
         investigate: null, alertT: 0, outT: 0, lastShotT: -99, zoneAcc: 0,
-        distToPlayer: 99,
+        distToPlayer: 99, _spd: 0, _tint: null, _rec: null,
       };
+      // 봇별 색 틴트(아주 옅게) + 전용 카툰 스프라이트 연결
+      b._tint = new THREE.Color(b.colorHex).lerp(BOT_WHITE, 0.86);
+      const rec = this.sprites[i];
+      if (rec) {
+        b._rec = rec;
+        for (const k of ['fi', 'ff', 'bi']) {
+          rec.mats[k].color.copy(b._tint);
+          if (this._tex[k] && !rec.mats[k].map) { rec.mats[k].map = this._tex[k]; rec.mats[k].needsUpdate = true; }
+        }
+        rec.sprite.visible = false;
+      }
       this.list.push(b);
     }
     this.list.forEach((b) => this._planRoam(b));
-    this._syncInstances(true);
+    this._syncSprites(0, true);
   }
 
   aliveList() { return this.list.filter((b) => b.alive); }
@@ -452,41 +479,58 @@ export class Bots {
       if (b.senseT <= 0) { b.senseT = farLod ? 0.5 : (0.125 + Math.random() * 0.03); this._sense(b); }
       b.thinkT -= dt;
       if (b.thinkT <= 0) { b.thinkT = farLod ? 0.5 : (0.25 + Math.random() * 0.05); this._think(b); }
+      const px0 = b.pos.x, pz0 = b.pos.z;
       this._move(b, dt);
+      b._spd = dt > 0 ? Math.hypot(b.pos.x - px0, b.pos.z - pz0) / dt : 0;
       if (b.mode === 'combat') this._combat(b, dt);
     }
     this._director(dt);
-    this._syncInstances(false);
+    this._syncSprites(dt);
   }
 
-  _syncInstances() {
-    const d = this.dummy;
+  _syncSprites(dt, force) {
+    const d = this.dummy, cam = this.g.camera, t = this.g.time;
     for (let i = 0; i < CFG.BOT_COUNT; i++) {
       const b = this.list[i];
+      const rec = this.sprites[i];
+      if (!rec) continue;
+      const sp = rec.sprite;
       if (!b || !b.alive) {
+        sp.visible = false;
         d.position.set(0, -999, 0); d.rotation.set(0, 0, 0); d.scale.set(0.001, 0.001, 0.001); d.updateMatrix();
-        for (const m of [this.mLegs, this.mBody, this.mHead, this.mVisor, this.mGun, this.mAnt, this.mShadow]) m.setMatrixAt(i, d.matrix);
+        this.mShadow.setMatrixAt(i, d.matrix);
         continue;
       }
-      d.position.set(b.pos.x, 0, b.pos.z);
-      d.rotation.set(0, b.yaw, 0);
-      // 피격 시 살짝 움찔
-      const sq = b.hitT != null && (this.g.time - b.hitT) < 0.12 ? 0.92 : 1;
-      d.scale.set(1, sq, 1);
-      d.updateMatrix();
-      for (const m of [this.mLegs, this.mBody, this.mHead, this.mVisor, this.mGun, this.mAnt, this.mShadow]) m.setMatrixAt(i, d.matrix);
-      this.tmpC.setHex(b.colorHex);
-      this.mBody.setColorAt(i, this.tmpC);
-      this.tmpC.multiplyScalar(0.55); this.mLegs.setColorAt(i, this.tmpC);
-      this.tmpC.setHex(b.hitT != null && (this.g.time - b.hitT) < 0.1 ? 0xffffff : 0x35d6ff);
-      this.mVisor.setColorAt(i, this.tmpC);
-      this.tmpC.setHex(b.colorHex).lerp(new THREE.Color(0xffffff), 0.45);
-      this.mHead.setColorAt(i, this.tmpC);
+      // 카메라-봇 벡터와 봇 facing 내적 → 정면 vs 뒷모습
+      const cx = cam.position.x - b.pos.x, cz = cam.position.z - b.pos.z;
+      const cd = Math.hypot(cx, cz) || 1;
+      const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw);
+      const dot = (cx * fx + cz * fz) / cd;
+      const front = dot > -0.05;
+      const firing = front && (t - b.lastShotT) < 0.22;
+      const hit = b.hitT != null && (t - b.hitT) < 0.1;
+      const key = front ? (firing ? 'ff' : 'fi') : 'bi';
+      const mat = rec.mats[key];
+      if (!mat.map) { sp.visible = false; }
+      else {
+        sp.visible = true;
+        if (sp.material !== mat) sp.material = mat;
+        // 이동 중 살짝 기울임 + 바운스 / 대기 중 미세 호흡
+        const moving = b._spd > 0.4;
+        const ph = t * 10 + i * 1.9;
+        const bnc = moving ? Math.abs(Math.sin(ph)) * 0.07 : Math.sin(t * 2 + i) * 0.012;
+        const sc = hit ? 1.07 : 1;
+        sp.scale.set(BOT_SPRITE.worldH * (BOT_SPRITE.w / BOT_SPRITE.h) * sc, BOT_SPRITE.worldH * sc, 1);
+        sp.position.set(b.pos.x, (BOT_SPRITE.worldH * sc) / 2 + bnc, b.pos.z);
+        mat.rotation = moving ? Math.sin(ph) * 0.045 : 0;
+        // 피격 플래시(시안) vs 기본 틴트
+        if (hit) mat.color.copy(b._tint).lerp(new THREE.Color(0x9ff4ff), 0.85);
+        else mat.color.copy(b._tint);
+      }
+      d.position.set(b.pos.x, 0, b.pos.z); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); d.updateMatrix();
+      this.mShadow.setMatrixAt(i, d.matrix);
     }
-    for (const m of [this.mLegs, this.mBody, this.mHead, this.mVisor, this.mGun, this.mAnt, this.mShadow]) {
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    }
+    this.mShadow.instanceMatrix.needsUpdate = true;
   }
 
   // ── 조준 보조 ──────────────────────────────────────────

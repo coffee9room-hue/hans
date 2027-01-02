@@ -1,11 +1,13 @@
 // ─────────────────────────────────────────────────────────────
-// 사이버 아레나 · player.js — 플레이어 상태·이동·충돌·체력·모델
+// 사이버 아레나 · player.js — 플레이어 상태·이동·충돌·체력·모델 (v2.0 카툰 빌보드)
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { CFG, WEAPONS, ARMOR, HEALS } from './data.js';
-import { makeGunModel } from './weapons.js';
 
 function lambert(color, opts) { return new THREE.MeshLambertMaterial(Object.assign({ color }, opts || {})); }
+
+// 주인공 카툰 빌보드 — 캔버스 896×720, 월드 높이 2.12m (발바닥 = 스프라이트 하단)
+const HERO_SPRITE = { w: 896, h: 720, worldH: 2.12 };
 
 export class Player {
   constructor(g) {
@@ -40,128 +42,102 @@ export class Player {
     this.recoil = 0;
     this.lastHitT = 0;
     this.lastShotT = -99;
+    this.hitFlashT = 0; this._tintHex = null; this._state = 'idle';
+    for (const k of ['idle', 'walk', 'aim']) { this.heroMats[k].color.setHex(0xffffff); this.heroMats[k].rotation = 0; }
+    if (this.sprite) this.sprite.material = this.heroMats.idle;
     this._updateModel(0);
   }
 
-  // ── 모델 ───────────────────────────────────────────────
+  // ── 모델 (v2.0: 고해상도 카툰 빌보드 스프라이트) ──────────
   _buildModel() {
     const root = new THREE.Group();
-    const matPants = lambert(0x232c44);
-    const matBoot = lambert(0x3d4658);
-    const matHoodie = lambert(0x2c3650);
-    const matVest = lambert(0x4a5340);
-    const matSkin = lambert(0xe6b48f);
-    const matHelmet = lambert(0x2b3446);
-    const matDark = lambert(0x1a2030);
-    const matCyan = new THREE.MeshBasicMaterial({ color: 0x35d6ff });
-    const matOrange = new THREE.MeshBasicMaterial({ color: 0xff8a2a });
-    const matVisor = new THREE.MeshLambertMaterial({ color: 0x35d6ff, transparent: true, opacity: 0.45, depthWrite: false });
-    const matFrame = new THREE.MeshBasicMaterial({ color: 0x111620 });
-
-    // 다리 (피벗 = 엉덩이)
-    this.legL = new THREE.Group(); this.legL.position.set(-0.17, 0.78, 0);
-    this.legR = new THREE.Group(); this.legR.position.set(0.17, 0.78, 0);
-    for (const leg of [this.legL, this.legR]) {
-      const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.62, 0.27), matPants); thigh.position.y = -0.31; leg.add(thigh);
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.17, 0.38), matBoot); boot.position.set(0, -0.7, -0.05); leg.add(boot);
-      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.05, 0.4), matCyan); sole.position.set(0, -0.775, -0.05); leg.add(sole);
-      const knee = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.14, 0.06), matDark); knee.position.set(0, -0.36, -0.15); leg.add(knee);
-      root.add(leg);
+    const loader = new THREE.TextureLoader();
+    const mats = {};
+    for (const k of ['idle', 'walk', 'aim']) {
+      mats[k] = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.04, depthWrite: true });
+      mats[k].color.setHex(0xffffff);
     }
-    // 몸통
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.68, 0.38), matHoodie); torso.position.y = 1.12; root.add(torso);
-    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.5, 0.43), matVest); vest.position.y = 1.12; root.add(vest);
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.1, 0.41), matDark); belt.position.y = 0.83; root.add(belt);
-    // 백팩
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.58, 0.28), matVest); pack.position.set(0, 1.14, 0.33); root.add(pack);
-    const packTop = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, 0.3), matDark); packTop.position.set(0, 1.47, 0.3); root.add(packTop);
-    const packGlow = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.03), matCyan); packGlow.position.set(0, 1.24, 0.48); root.add(packGlow);
-    const packCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 8), matCyan); packCyl.position.set(0.27, 1.34, 0.34); root.add(packCyl);
-    // 어깨·팔 (피벗 = 어깨)
-    this.armL = new THREE.Group(); this.armL.position.set(-0.44, 1.36, 0);
-    this.armR = new THREE.Group(); this.armR.position.set(0.44, 1.36, 0);
-    for (const arm of [this.armL, this.armR]) {
-      const up = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.46, 0.19), matHoodie); up.position.y = -0.2; arm.add(up);
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.18), matSkin); hand.position.y = -0.48; arm.add(hand);
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.24), matVest); pad.position.y = 0.02; arm.add(pad);
-      root.add(arm);
+    this.heroMats = mats;
+    const files = { idle: 'hero_back_idle', walk: 'hero_back_walk', aim: 'hero_back_aim' };
+    for (const k of Object.keys(files)) {
+      loader.load('./assets/sprites/' + files[k] + '.webp', (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+        mats[k].map = tex;
+        mats[k].needsUpdate = true;
+      });
     }
-    // 양손 사격 자세(앞으로 뻗음)
-    this.armR.rotation.set(1.15, 0, -0.25);
-    this.armL.rotation.set(1.32, 0, 0.5);
-
-    // 머리
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 10), matSkin); head.position.y = 1.72; root.add(head);
-    // 안경 (헬멧 바이저 너머로 보이는 카툰 안경)
-    for (const sx of [-0.1, 0.1]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.016, 6, 14), matFrame);
-      ring.position.set(sx, 1.71, -0.26); root.add(ring);
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.06, 10), new THREE.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: 0.35 }));
-      lens.position.set(sx, 1.71, -0.262); lens.rotation.y = Math.PI; root.add(lens);
-    }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.02), matFrame); bridge.position.set(0, 1.71, -0.262); root.add(bridge);
-    // 앞머리
-    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.12), matDark); hair.position.set(0, 1.9, -0.22); root.add(hair);
-
-    // 헬멧 (Lv.1: 시안 라인 1줄)
-    const helm = new THREE.Group(); helm.position.y = 1.8;
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.335, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), matHelmet); helm.add(dome);
-    const earL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.26, 0.3), matDark); earL.position.set(-0.31, -0.06, 0.02); helm.add(earL);
-    const earR = earL.clone(); earR.position.x = 0.31; helm.add(earR);
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.2, 0.16), matHelmet); neck.position.set(0, -0.14, 0.24); helm.add(neck);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.09, 0.12), matHelmet); brow.position.set(0, 0.02, -0.28); helm.add(brow);
-    this.helmStripTop = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.5), matCyan); this.helmStripTop.position.set(0, 0.3, 0.02); helm.add(this.helmStripTop);
-    this.helmStripL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.26, 0.04), matCyan); this.helmStripL.position.set(-0.29, 0.08, 0.04); helm.add(this.helmStripL);
-    this.helmStripR = this.helmStripL.clone(); this.helmStripR.position.x = 0.29; helm.add(this.helmStripR);
-    this.helmOrange = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.28), matOrange); this.helmOrange.position.set(-0.2, 0.24, 0.05); helm.add(this.helmOrange);
-    this.helmOrange2 = this.helmOrange.clone(); this.helmOrange2.position.x = 0.2; helm.add(this.helmOrange2);
-    const antenna = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.34, 0.025), matDark); antenna.position.set(0.3, 0.24, 0.14); helm.add(antenna);
-    // 투명 시안 바이저
-    this.visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 0.05), matVisor); this.visor.position.set(0, -0.07, -0.3); helm.add(this.visor);
-    const visorRimTop = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.06), matCyan); visorRimTop.position.set(0, 0.04, -0.31); helm.add(visorRimTop);
-    const visorRimBot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 0.06), matCyan); visorRimBot.position.set(0, -0.18, -0.3); helm.add(visorRimBot);
-    root.add(helm);
-
-    // 총 홀더 (TPS 캐릭터 손 위치)
-    this.gunHolder = new THREE.Group();
-    this.gunHolder.position.set(0.28, 1.25, -0.36);
-    root.add(this.gunHolder);
-    this.gunModel = null;
+    const sprite = new THREE.Sprite(mats.idle);
+    this.sprite = sprite;
+    sprite.scale.set(HERO_SPRITE.worldH * HERO_SPRITE.w / HERO_SPRITE.h, HERO_SPRITE.worldH, 1);
+    sprite.position.set(0, HERO_SPRITE.worldH / 2, 0);
+    sprite.visible = false;
+    root.add(sprite);
 
     // 블롭 그림자
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.62, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }));
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.62, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false }));
     shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.025; root.add(shadow);
 
     this.root = root;
     this.g.scene.add(root);
+    this._state = 'idle';
+    this._heroGunId = 'ar';
+    this.hitFlashT = 0;
   }
 
-  setGunModel(weaponId) {
-    if (this.gunModel) { this.gunHolder.remove(this.gunModel); this.gunModel = null; }
-    if (!weaponId) return;
-    this.gunModel = makeGunModel(weaponId);
-    this.gunModel.scale.set(0.9, 0.9, 0.9);
-    this.gunHolder.add(this.gunModel);
-  }
+  // 총 모델은 스프라이트에 포함 — 상태(무기 id)만 보관
+  setGunModel(weaponId) { this._heroGunId = weaponId || null; }
 
   _updateModel(dt) {
-    const r = this.root;
+    const r = this.root, g = this.g;
     r.position.set(this.pos.x, this.pos.y, this.pos.z);
-    r.rotation.y = this.yaw;
-    r.visible = this.alive && this.view !== 'fps';
-    // 걷기 바운스
-    const speed = Math.hypot(this._vx || 0, this._vz || 0);
-    if (speed > 0.3 && this.onGround) this.walkPhase += dt * speed * 2.2;
-    const sw = Math.sin(this.walkPhase) * 0.5 * Math.min(1, speed / 4);
-    this.legL.rotation.x = sw; this.legR.rotation.x = -sw;
-    this.gunHolder.position.z = -0.36 + (this.recoil > 0 ? this.recoil * 0.03 : 0);
-    if (this.crouch) { r.scale.set(1, 0.86, 1); } else { r.scale.set(1, 1, 1); }
-    // 헬멧 Lv 표시: Lv.1 시안 1줄 / Lv.2 2줄 / Lv.3 금색 포인트
-    const lv = this.helmetLv;
-    const c = lv === 3 ? 0xffd23f : (lv === 2 ? 0x4aa8ff : 0x35d6ff);
-    this.helmStripTop.material.color.setHex(c);
-    this.helmStripL.material.color.setHex(c);
-    this.helmStripR.material.color.setHex(c);
+    const visible = this.alive && this.view !== 'fps';
+    r.visible = visible;
+    if (!visible) return;
+
+    const sp = Math.hypot(this._vx || 0, this._vz || 0);
+    const moving = sp > 0.6 && this.onGround;
+    const aiming = (g.time - this.lastShotT < 0.3) || this.recoil > 0.06;
+    const state = aiming ? 'aim' : (moving ? 'walk' : 'idle');
+    if (state !== this._state) { this._state = state; this.sprite.material = this.heroMats[state]; }
+    let mat = this.sprite.material;
+    if (!mat.map) {
+      // 텍스처가 아직 안 온 상태 머티리얼이면 로드된 다른 포즈로 대체(순간 사라짐 방지)
+      const fb = this.heroMats[this._state] && this.heroMats[this._state].map ? null : (this.heroMats.idle.map ? this.heroMats.idle : (this.heroMats.walk.map ? this.heroMats.walk : (this.heroMats.aim.map ? this.heroMats.aim : null)));
+      if (!fb) { this.sprite.visible = false; return; }
+      mat = fb; this.sprite.material = mat;
+    }
+    this.sprite.visible = true;
+
+    // 상태별 바운스·숨쉬기·반동
+    const t = g.time || 0;
+    let yOff = 0, tilt = 0, sy = 1, sx = 1;
+    if (state === 'walk') {
+      this.walkPhase += dt * sp * 2.6;
+      const b = Math.abs(Math.sin(this.walkPhase));
+      yOff = b * 0.085; tilt = Math.sin(this.walkPhase) * 0.05; sy = 1 + b * 0.03;
+    } else if (state === 'aim') {
+      yOff = -Math.min(1.5, this.recoil) * 0.02; sy = 1 - Math.min(1.5, this.recoil) * 0.012;
+    } else {
+      const br = Math.sin(t * 2.2);
+      yOff = br * 0.012; sy = 1 + br * 0.014;
+    }
+    if (this.crouch) { sy *= 0.9; sx *= 1.03; }
+    // 사격 반동: 뒤로 살짝 밀림
+    const back = (state === 'aim' && this.recoil > 0) ? Math.min(1.5, this.recoil) * 0.05 : 0;
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    this.sprite.position.set(-fx * back, (HERO_SPRITE.worldH * sy) / 2 + yOff, -fz * back);
+    this.sprite.scale.set(HERO_SPRITE.worldH * (HERO_SPRITE.w / HERO_SPRITE.h) * sx, HERO_SPRITE.worldH * sy, 1);
+    mat.rotation = tilt;
+
+    // 피격 플래시(시안 틴트)
+    if (this.hitFlashT > 0) this.hitFlashT = Math.max(0, this.hitFlashT - dt);
+    const flash = this.hitFlashT > 0;
+    const hex = flash ? 0x7fe9ff : 0xffffff;
+    if (this._tintHex !== hex) {
+      this._tintHex = hex;
+      this.heroMats.idle.color.setHex(hex); this.heroMats.walk.color.setHex(hex); this.heroMats.aim.color.setHex(hex);
+    }
   }
 
   forward(out) {
@@ -275,6 +251,7 @@ export class Player {
     if (dmg > 0) {
       this.hp -= dmg;
       if (!raw) { this.g.audio.play('hurt'); this.recoil = Math.max(this.recoil, 1.2); }
+      this.hitFlashT = 0.12;
     }
     this.lastHitT = this.g.time || 0;
     if (srcPos && this.g.ui && this.g.ui.hitFrom) this.g.ui.hitFrom(srcPos, this);
