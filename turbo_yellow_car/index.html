@@ -37,6 +37,7 @@
     text-shadow:0 2px 0 rgba(255,255,255,.5)}
   body.clash #btnClash{opacity:1;transform:translateX(-50%) translateY(0) scale(1);pointer-events:auto;animation:clashPulse .45s ease-in-out infinite alternate}
   #btnClash:active{transform:translateX(-50%) translateY(5px) scale(.95)}
+  @media (max-height:520px){#btnClash{height:64px;bottom:6px;width:min(54vw,240px);font-size:clamp(22px,4.4vw,30px);border-width:4px}}
   @keyframes clashPulse{from{box-shadow:0 10px 0 #b45309,0 16px 34px rgba(0,0,0,.55),0 0 26px rgba(255,190,60,.45)}to{box-shadow:0 10px 0 #b45309,0 16px 34px rgba(0,0,0,.55),0 0 62px rgba(255,226,90,.95)}}
   body.clash .ctl{display:none}
   .overlay{position:fixed;inset:0;z-index:15;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;color:#fff}
@@ -191,6 +192,21 @@ const FIT = {
   }
 };
 
+// 바퀴 회전 오버레이: 각 스프라이트 원본 픽셀 기준 [중심x, 중심y, 반지름] (앞바퀴·뒷바퀴)
+const WHEEL_DEFS = {
+  sketch: {
+    car_yellow:    [[171, 189, 34], [313, 180, 33]],
+    car_yellow_up: [[154, 235, 31], [292, 248, 26]],
+    car_red_boss:  [[92, 302, 45], [290, 299, 48]]
+  },
+  illust: {
+    car_yellow:    [[167, 198, 44], [340, 192, 42]],
+    car_yellow_up: [[143, 257, 38], [307, 268, 33]],
+    car_red_boss:  [[73, 303, 53], [293, 297, 53]]
+  }
+};
+const WHEEL = { pl: 0, bs: 0, dustP: 0, dustB: 0 };
+
 const PAL = {
   sketch: { sky0:'#fff3d1', sky1:'#ffe8b4', sky2:'#ffd699', sun:'#ffcf4d', sunR:'rgba(255,207,77,.35)', cloud:'#ffffff', cloudSh:'#dbe9ff',
             hillFar:'#c2e08d', hillNear:'#8ecf66', tree:'#57a84a', tree2:'#7cc95f', trunk:'#a9743f',
@@ -242,6 +258,52 @@ function drawFitWhite(sk, name, cx, bottomY, cw, alpha) {
   ctx.globalAlpha = alpha;
   ctx.drawImage(o.white, cx - f.cx * dw, bottomY - f.bottom * dh, dw, dh);
   ctx.globalAlpha = a0;
+}
+/* ── v2.1 바퀴 회전 디테일: 반투명 먹색 링 + 6발 스포크 + 하이라이트 호 + 중심 볼트 ── */
+function drawWheelSpokes(cx, cy, r, ang, alpha) {
+  if (r < 3) return;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(ang);
+  ctx.globalAlpha = alpha == null ? 1 : alpha;
+  // 휠 림 바탕(반투명 먹색) — 원본 타이어 그림이 비쳐 보이게
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU);
+  ctx.fillStyle = 'rgba(20,16,32,0.26)'; ctx.fill();
+  ctx.lineWidth = Math.max(2, r * 0.14); ctx.strokeStyle = 'rgba(16,14,26,0.5)'; ctx.stroke();
+  // 6발 림 스포크 (3개의 지름선)
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.lineWidth = Math.max(1.8, r * 0.17);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * r * 0.88, Math.sin(a) * r * 0.88);
+    ctx.lineTo(-Math.cos(a) * r * 0.88, -Math.sin(a) * r * 0.88);
+    ctx.stroke();
+  }
+  // 하이라이트 아크(밝은 호가 바퀴와 함께 돈다)
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.68, -2.55, -1.35);
+  ctx.strokeStyle = 'rgba(255,246,170,0.95)'; ctx.lineWidth = Math.max(1.6, r * 0.16); ctx.stroke();
+  // 중심 볼트
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.27, 0, TAU);
+  ctx.fillStyle = '#fff7cc'; ctx.fill();
+  ctx.lineWidth = Math.max(1.4, r * 0.09); ctx.strokeStyle = '#7c2d12'; ctx.stroke();
+  ctx.restore();
+}
+// 차량 그림과 같은 좌표계(drawFit 기준)에 앞·뒷바퀴 스포크를 그린다
+function drawWheelSet(sk, name, cx, bottomY, cw, ang, alpha, rMul) {
+  const defs = WHEEL_DEFS[sk] && WHEEL_DEFS[sk][name]; if (!defs) return;
+  const f = FIT[sk][name]; if (!f) return;
+  const dw = cw / f.cw, dh = dw * f.h / f.w, k = dw / f.w;
+  const px = cx - f.cx * dw, py = bottomY - f.bottom * dh;
+  for (const w of defs) drawWheelSpokes(px + w[0] * k, py + w[1] * k, w[2] * k * (rMul || 1), ang, alpha);
+}
+// 해당 바퀴 중심의 월드 x 좌표(먼지 이펙트용)
+function wheelWorldX(sk, name, cw, idx, cx) {
+  const defs = WHEEL_DEFS[sk] && WHEEL_DEFS[sk][name]; const f = FIT[sk][name];
+  if (!defs || !defs[idx] || !f) return cx;
+  const dw = cw / f.cw, k = dw / f.w;
+  return cx - f.cx * dw + defs[idx][0] * k;
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -1458,6 +1520,40 @@ function updateBg(dt) {
   if (S.state === 'playing' && !S.finished) sp = (S.act === 3 ? 360 : 300) + (P.booster > 0 ? 210 : 0);
   S.scrollX += sp * dt;
 }
+/* ── v2.1 바퀴 회전·먼지 이펙트 ── */
+function updateWheelFx(dt) {
+  if (S.state === 'title') { WHEEL.pl += 1.2 * dt; WHEEL.bs += 1.0 * dt; return; }
+  if (S.state === 'paused') return;
+  const clash = !!(S.clash && S.clash.active);
+  const playing = S.state === 'playing' && !S.finished && !clash;
+  if (playing) {
+    // 달리는 속도에 맞춰 빙글빙글 (부스터 가속 = 훨씬 빠르게, 맞대결 정지 = 멈춤)
+    WHEEL.pl += (P.booster > 0 ? 18 : 9.5) * dt;
+    WHEEL.bs += (B.dodge.active ? 34 : (B.atk.phase === 'LAUNCH' && B.atk.pattern === 'rush') ? 18 : 9) * dt;
+  } else if (S.finished && S.keepPlayer) {
+    WHEEL.pl += 3 * dt;                     // 승리 엔딩: 천천히 굴러가며 깡총깡총
+  }
+  // 주인공 뒷바퀴 먼지
+  if (playing && P.onGround) {
+    WHEEL.dustP -= dt;
+    if (WHEEL.dustP <= 0) {
+      WHEEL.dustP = P.booster > 0 ? 0.05 : 0.09;
+      const up = P.upgrade > 0;
+      const wx = wheelWorldX(S.skin, up ? 'car_yellow_up' : 'car_yellow', up ? CW_UP : CW_BASE, 0, P.x);
+      particles.push({ kind: 'smoke', x: wx + rand(-7, 5), y: GROUND - rand(2, 9), vx: -rand(60, 150) - (P.booster > 0 ? 120 : 0), vy: -rand(12, 46), life: rand(0.24, 0.44), max: 0.44, c: P.booster > 0 ? '#ffd9a0' : '#eadfca', sz: rand(4, 8), g: -10 });
+      if (P.booster > 0) particles.push({ kind: 'smoke', x: wx + rand(-10, 0), y: GROUND - rand(10, 26), vx: -rand(120, 240), vy: -rand(20, 60), life: rand(0.2, 0.36), max: 0.36, c: '#ffcf8a', sz: rand(5, 9), g: -10 });
+    }
+  }
+  // 빨간 로켓 트럭 뒷바퀴 먼지
+  if (playing && !B.dodge.active) {
+    WHEEL.dustB -= dt;
+    if (WHEEL.dustB <= 0) {
+      WHEEL.dustB = 0.13;
+      const wx = wheelWorldX(S.skin, 'car_red_boss', CW_BOSS, 1, B.x);
+      particles.push({ kind: 'smoke', x: wx + rand(-5, 7), y: GROUND - rand(2, 9), vx: rand(50, 120), vy: -rand(10, 40), life: rand(0.22, 0.4), max: 0.4, c: '#e3d8c8', sz: rand(4, 7), g: -10 });
+    }
+  }
+}
 
 /* ── 충돌 판정 ─────────────────────────────────────────────── */
 function playerBox() {
@@ -1746,6 +1842,7 @@ function drawPlayer() {
 
   drawFit(sk, name, 0, 0, CW);
   if (pose.flash > 0.02) drawFitWhite(sk, name, 0, 0, CW, Math.min(1, pose.flash) * 0.85);
+  drawWheelSet(sk, name, 0, 0, CW, WHEEL.pl, 1, 1);           // v2.1 회전하는 바퀴 스포크
 
   if (up) drawTurretOverlay(CW);
   if (P.upgrade >= 1 || P.booster > 0) drawBumperSaw(CW, CH);
@@ -1989,6 +2086,7 @@ function drawBoss() {
   drawBossFlame(CW, pose.flame, 1);
   drawFit(sk, 'car_red_boss', 0, 0, CW);
   if (B.flashA > 0.02) drawFitWhite(sk, 'car_red_boss', 0, 0, CW, Math.min(1, B.flashA) * 0.9);
+  drawWheelSet(sk, 'car_red_boss', 0, 0, CW, -WHEEL.bs, 1, 1);   // v2.1 빙글빙글 도는 바퀴 스포크(왼쪽으로 달리므로 반대 회전)
 
   // 3막 돌진 경고선 / 폭탄 표시 등은 월드 좌표에서 그림
   ctx.restore();
@@ -2476,8 +2574,10 @@ function drawTitleScene() {
   const sk = S.skin;
   const bob = Math.sin(S.t * 2.6) * 3;
   drawFit(sk, 'car_yellow_up', 310, GROUND + 2, CW_UP);
+  drawWheelSet(sk, 'car_yellow_up', 310, GROUND + 2, CW_UP, WHEEL.pl, 1, 1);
   ctx.save(); ctx.translate(950, GROUND + 2 + bob); drawBossFlame(CW_BOSS, 1.15, 0.95, sk); ctx.restore();
   drawFit(sk, 'car_red_boss', 950, GROUND + 2 + bob, CW_BOSS);
+  drawWheelSet(sk, 'car_red_boss', 950, GROUND + 2 + bob, CW_BOSS, -WHEEL.bs, 1, 1);
   ctx.save(); ctx.globalAlpha = 0.2; ctx.fillStyle = '#000';
   ctx.beginPath(); ctx.ellipse(310, GROUND + 8, 100, 14, 0, 0, TAU); ctx.fill();
   ctx.beginPath(); ctx.ellipse(950, GROUND + 10, 150, 18, 0, 0, TAU); ctx.fill(); ctx.restore();
@@ -2582,6 +2682,7 @@ function drawBossClash() {
   drawFit(sk, 'car_red_boss', 0, 0, CW);
   const fl = Math.max(B.flashA, c.hitFlash * 0.22);
   if (fl > 0.03) drawFitWhite(sk, 'car_red_boss', 0, 0, CW, Math.min(1, fl) * 0.8);
+  drawWheelSet(sk, 'car_red_boss', 0, 0, CW, -WHEEL.bs, 1, 1);
   ctx.restore();
 }
 
@@ -2798,7 +2899,7 @@ function update(dt) {
   if (S.banner) { S.banner.t += dt; if (S.banner.t > S.banner.dur) S.banner = null; }
   if (S.hitstop > 0) { S.hitstop = Math.max(0, S.hitstop - dt); return; }   // v2.0 0.15초 히트스톱
 
-  if (S.state === 'title') { updateBg(dt); updateParticles(dt); updateTexts(dt); return; }
+  if (S.state === 'title') { updateBg(dt); updateWheelFx(dt); updateParticles(dt); updateTexts(dt); return; }
   if (S.state === 'paused') return;
   if (S.state === 'over' || S.state === 'victory') { updateBg(dt); updateParticles(dt); updateTexts(dt); updateParachute(dt); updateParts(dt); return; }
 
@@ -2817,6 +2918,7 @@ function update(dt) {
   S.actT += dt;
   updatePlayer(dt);
   updateBoss(dt);
+  updateWheelFx(dt);
   updateSaw(dt);
   updateActs(dt);
   updateObstacles(dt);
@@ -2878,6 +2980,7 @@ function getState() {
     clash: S.clash ? { active: !!S.clash.active, pos: +S.clash.pos.toFixed(3), t: +S.clash.t.toFixed(2), combo: S.clash.combo, win: !!S.clash.win, rings: S.clash.rings.length, hitFlash: +S.clash.hitFlash.toFixed(2) } : null,
     clashX: S.clash ? Math.round(clashX()) : null,
     hitstop: +S.hitstop.toFixed(3), bossGone: !!S.bossGone, endT: +S.endT.toFixed(2), endStage: S.endStage, endReason: S.endReason,
+    wheel: { pl: +WHEEL.pl.toFixed(2), bs: +WHEEL.bs.toFixed(2) },
     parts: parts.map(function (p) { return { name: p.name, x: Math.round(p.x), y: Math.round(p.y), rot: +p.rot.toFixed(2), rest: !!p.rest }; }),
     saw: { active: !!S.saw.active, hold: +S.saw.hold.toFixed(2), cd: +S.saw.cd.toFixed(2), hits: S.saw.hits, contact: S.saw.active ? sawContactPoint() : null },
     dodge: { active: !!B.dodge.active, t: +B.dodge.t.toFixed(2), cd: +B.dodge.cd.toFixed(2), x: Math.round(B.x) },
